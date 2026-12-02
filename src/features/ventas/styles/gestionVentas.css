@@ -138,6 +138,13 @@
         var(--gv-primary-hover);
 }
 
+.gestion-modal__footer .gestion-button--primary:disabled {
+    background: #d5dae1;
+    border-color: #d5dae1;
+    color: #505b6b;
+    cursor: not-allowed;
+}
+
 .gestion-button--ghost {
     border: 1px solid var(--gv-border);
 
