@@ -36,9 +36,9 @@ export function modulo11(value: string): number {
     sum += Number(value[index]) * weight;
     weight = weight === 9 ? 2 : weight + 1;
   }
-  const check = 11 - (sum % 11);
+  // SIN: digito = suma % 11; 10 se representa como 1.
+  const check = sum % 11;
   if (check === 10) return 1;
-  if (check === 11) return 0;
   return check;
 }
 

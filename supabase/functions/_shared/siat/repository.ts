@@ -273,8 +273,8 @@ export class SiatRepository {
     return claimed as Record<string, unknown>;
   }
 
-  async enqueue(facturaId: string | null, type: string, idempotencyKey: string, payload: Record<string, unknown>) {
-    const { error } = await this.db.from("siat_outbox").upsert({ factura_id: facturaId, tipo_tarea: type, idempotency_key: idempotencyKey, payload, estado: "PENDIENTE", disponible_desde: new Date().toISOString() }, { onConflict: "idempotency_key", ignoreDuplicates: true });
+  async enqueue(facturaId: string | null, type: string, idempotencyKey: string, payload: Record<string, unknown>, availableAt = new Date().toISOString()) {
+    const { error } = await this.db.from("siat_outbox").upsert({ factura_id: facturaId, tipo_tarea: type, idempotency_key: idempotencyKey, payload, estado: "PENDIENTE", disponible_desde: availableAt }, { onConflict: "idempotency_key", ignoreDuplicates: true });
     if (error) fail(error, "No se pudo encolar la operación SIAT.");
   }
 

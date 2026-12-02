@@ -42,12 +42,20 @@ describe("emisión individual SIAT", () => {
     const observed = await applyReception({ codigoEstado: 904, codigoDescripcion: "OBSERVADO", codigoRecepcion: "REC-904", transaccion: false, mensajes: [{ codigo: 1, descripcion: "Detalle observado" }], rawSanitizado: { codigoEstado: 904 } });
     expect(observed.repository.updateInvoice).toHaveBeenCalledWith("invoice-1", expect.objectContaining({ estado_fiscal: "OBSERVADA", mensajes_siat: [{ codigo: 1, descripcion: "Detalle observado" }] }));
     expect(observed.persistRepresentation).not.toHaveBeenCalled();
+    const rejected = await applyReception({ codigoEstado: 902, codigoDescripcion: "RECHAZADA", codigoRecepcion: null, transaccion: false, mensajes: [{ codigo: 1011, descripcion: "CUF invalido" }], rawSanitizado: { codigoEstado: 902 } });
+    expect(rejected.repository.updateInvoice).toHaveBeenCalledWith("invoice-1", expect.objectContaining({ estado_fiscal: "RECHAZADA" }));
+    expect(rejected.repository.enqueue).not.toHaveBeenCalled();
   });
 
   it("trata estados no concluyentes como SIN_RESPUESTA para conciliación", () => {
     expect(classifyInvoiceReception({ codigoEstado: 901, transaccion: true, codigoRecepcion: null })).toEqual({
       state: "SIN_RESPUESTA", accepted: false, observed: false, inconclusive: true,
     });
+  });
+
+  it("distingue rechazo real 902 de consulta 902/924 sin factura", () => {
+    expect(classifyInvoiceReception({ codigoEstado: 902, transaccion: false, codigoRecepcion: null, mensajes: [{ codigo: 1011, descripcion: "CUF invalido" }] }).state).toBe("RECHAZADA");
+    expect(classifyInvoiceReception({ codigoEstado: 902, transaccion: false, codigoRecepcion: null, mensajes: [{ codigo: 924, descripcion: "No existe" }] }).state).toBe("SIN_RESPUESTA");
   });
 
   it("rechaza CUIS y CUFD vencidos o que no pertenecen al snapshot", () => {

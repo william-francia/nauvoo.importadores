@@ -78,20 +78,22 @@ const arrayValue = (value: unknown) => Array.isArray(value) ? value as Array<Rec
 const errorMessage = (error: unknown) => sanitizeErrorMessage(error);
 
 export type InvoiceReceptionOutcome = {
-  state: "VALIDADA" | "OBSERVADA" | "SIN_RESPUESTA";
+  state: "VALIDADA" | "OBSERVADA" | "RECHAZADA" | "SIN_RESPUESTA";
   accepted: boolean;
   observed: boolean;
   inconclusive: boolean;
 };
 
-export function classifyInvoiceReception(response: Pick<SiatResponse, "codigoEstado" | "codigoRecepcion" | "transaccion">): InvoiceReceptionOutcome {
+export function classifyInvoiceReception(response: Pick<SiatResponse, "codigoEstado" | "codigoRecepcion" | "transaccion"> & Partial<Pick<SiatResponse, "mensajes">>): InvoiceReceptionOutcome {
   const accepted = response.codigoEstado === 908 && response.transaccion === true && Boolean(response.codigoRecepcion);
   const observed = response.codigoEstado === 904;
+  const rejected = response.codigoEstado === 902 && response.transaccion === false &&
+    Boolean(response.mensajes?.some((item) => item.codigo !== 924 && item.codigo !== 946));
   return {
-    state: accepted ? "VALIDADA" : observed ? "OBSERVADA" : "SIN_RESPUESTA",
+    state: accepted ? "VALIDADA" : observed ? "OBSERVADA" : rejected ? "RECHAZADA" : "SIN_RESPUESTA",
     accepted,
     observed,
-    inconclusive: !accepted && !observed,
+    inconclusive: !accepted && !observed && !rejected,
   };
 }
 
@@ -247,7 +249,7 @@ export class SiatEngine {
       if (error instanceof AmbiguousSiatError) {
         await this.repository.updateInvoice(invoiceId, { estado_fiscal: "SIN_RESPUESTA", ultimo_error_sanitizado: error.message });
         await this.repository.finishAttempt(attemptId, { estado: "AMBIGUO", error_sanitizado: error.message });
-        await this.repository.enqueue(invoiceId, "CONCILIAR_FACTURA", `conciliar:${invoiceId}`, { facturaId: invoiceId });
+        await this.repository.enqueue(invoiceId, "CONCILIAR_FACTURA", `conciliar:${invoiceId}`, { facturaId: invoiceId }, new Date(Date.now() + 60_000).toISOString());
         await this.repository.audit(invoiceId, "RESPUESTA_DESCONOCIDA", "ENVIANDO", "SIN_RESPUESTA", { correlationId: snapshot.correlationId });
         await this.repository.completeJob(jobId); return;
       }
@@ -317,7 +319,10 @@ export class SiatEngine {
       return response;
     }
     await this.repository.updateInvoice(invoiceId, { estado_fiscal: "CONCILIANDO" });
-    const response = await this.adapter.verificarFactura(this.invoiceContext(config, invoice), String(invoice.cuf));
+    const currentCufd = await this.repository.currentCufdForInvoice(invoice);
+    const context = this.invoiceContext(config, invoice);
+    context.cufd = stringValue(currentCufd.codigo, "CUFD vigente para conciliacion");
+    const response = await this.adapter.verificarFactura(context, String(invoice.cuf), { retries: 0 });
     const description = `${response.codigoDescripcion ?? ""} ${response.mensajes.map((item) => item.descripcion).join(" ")}`.toUpperCase();
     const notFound = response.codigoEstado === 902 && response.mensajes.some((item) => item.codigo === 924 || item.codigo === 946);
     const state = response.codigoEstado === 908 && response.transaccion === true ? "VALIDADA"
@@ -336,7 +341,8 @@ export class SiatEngine {
     }
     await this.repository.updateInvoice(invoiceId, values);
     await this.repository.audit(invoiceId, "CONCILIACION", "CONCILIANDO", state, { codigoEstado: response.codigoEstado, codigosMensaje: response.mensajes.map((item) => item.codigo) });
-    if (notFound) await this.repository.stopJob(String(job.id), "CONCILIACION_FACTURA_NO_ENCONTRADA_REQUIERE_REVISION");
+    if (notFound && Number(job.intentos ?? 1) < 3) await this.repository.retryJob(String(job.id), Number(job.intentos ?? 1), "CONCILIACION_FACTURA_AUN_NO_ENCONTRADA");
+    else if (notFound) await this.repository.stopJob(String(job.id), "CONCILIACION_FACTURA_NO_ENCONTRADA_REQUIERE_REVISION");
     else await this.repository.completeJob(String(job.id));
   }
 

@@ -67,6 +67,16 @@ Deno.serve(async (request) => {
       const { checkoutSale } = await import("./sale-checkout.ts");
       return json(await checkoutSale(body, request, repository, user.authId, dispatchWorker), 200, origin);
     }
+    if (action === "checkout-delivery-once") {
+      if (!isAdmin(String(user.profile.rol)) || body.confirmacion !== true || !/^[0-9a-f-]{36}$/i.test(String(body.facturaId ?? ""))) throw new Error("ENTREGA_CONFIRMACION_ADMINISTRATIVA_REQUERIDA");
+      const invoice = await repository.invoice(String(body.facturaId));
+      if (invoice.ambiente !== "PRUEBAS" || invoice.estado_fiscal !== "VALIDADA" || invoice.codigo_estado !== 908 || invoice.transaccion !== true || !invoice.codigo_recepcion || !await repository.checkoutInvoiceAllowed(String(invoice.id))) throw new Error("ENTREGA_FACTURA_NO_ELEGIBLE");
+      const { deliverCheckout } = await import("../siat-worker/checkout-delivery.ts");
+      await deliverCheckout(repository, String(invoice.id));
+      const delivery = await db.from("siat_checkout_ventas").select("entrega_estado").eq("factura_id", invoice.id).single();
+      if (delivery.error) throw delivery.error;
+      return json({ facturaId: invoice.id, entregaEstado: delivery.data.entrega_estado }, 200, origin);
+    }
     if (action === "ensure-cufd") {
       const config = await repository.configuration();
       if (config.ambiente !== "PRUEBAS") return json({ estado: "FUERA_DE_PRUEBAS" }, 200, origin);

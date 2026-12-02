@@ -76,6 +76,14 @@ describe("CUF oficial", () => {
     expect(base).toBe("00000012345672026100212345678900001110100000000010000");
     expect(generateCuf({ nit: "1234567", fechaEmision: "2026-10-02T12:34:56.789-04:00", codigoSucursal: 0, modalidad: 1, tipoEmision: 1, tipoFactura: 1, documentoSector: 1, numeroFactura: 1, codigoPuntoVenta: 0, codigoControl: "CONTROLPRUEBA" })).toMatch(/CONTROLPRUEBA$/);
   });
+  it("usa el residuo oficial para CUF con digito 2 (regresion factura 8)", () => {
+    const fields = { nit: "72229012", fechaEmision: "2026-12-02T14:54:32.620Z", codigoSucursal: 0,
+      modalidad: 1 as const, tipoEmision: 1 as const, tipoFactura: 1, documentoSector: 1,
+      numeroFactura: 8, codigoPuntoVenta: 0 };
+    const base = cufNumericBase(fields);
+    expect(modulo11(base)).toBe(2);
+    expect(decimalToHex(`${base}${modulo11(base)}`)).toBe("4F12E17A8693F7EC47AD45081E9238340DFA8B502");
+  });
 });
 
 describe("documento fiscal", () => {

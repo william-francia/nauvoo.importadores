@@ -43,10 +43,11 @@ function fixture(state = "ENVIANDO") {
     branch: vi.fn(async () => ({ municipio: "La Paz", direccion: "Direccion prueba" })),
     cuis: vi.fn(async () => ({ id: "cuis", codigo: "CUIS_TEST", estado: "VIGENTE", ambiente: "PRUEBAS", sucursal_id: "branch", punto_venta_id: null, fecha_expiracion: "2027-01-01T00:00:00Z" })),
     cufd: vi.fn(async () => ({ id: "cufd", codigo: "CUFD_TEST", cuis_id: "cuis", estado: "VIGENTE", ambiente: "PRUEBAS", sucursal_id: "branch", punto_venta_id: null, fecha_inicio: "2026-10-23T00:00:00Z", fecha_expiracion: "2026-10-24T00:00:00Z", codigo_control: "TESTCONTROL", direccion: "Direccion prueba" })),
+    currentCufdForInvoice: vi.fn(async () => ({ id: "cufd-current", codigo: "CUFD_VIGENTE" })),
     updateInvoice: vi.fn(async (_id: string, values: Record<string, unknown>) => { Object.assign(invoice, values); }),
     attempt: vi.fn(async () => "attempt"), finishAttempt: vi.fn(async () => {}),
     audit: vi.fn(async () => {}), enqueue: vi.fn(async () => {}), store: vi.fn(async () => {}),
-    completeJob: vi.fn(async () => {}), stopJob: vi.fn(async () => {}),
+    completeJob: vi.fn(async () => {}), stopJob: vi.fn(async () => {}), retryJob: vi.fn(async () => {}),
   };
   const adapter = { recepcionarFactura: vi.fn(), verificarFactura: vi.fn() };
   const engine = new SiatEngine(repository as unknown as SiatRepository, adapter as unknown as SiatAdapter, { privateKeyPem: "mock-only", certificatePem: "mock-only" }, async () => "mock-xsd");
@@ -99,6 +100,14 @@ describe("recuperacion segura de recepcion SOAP", () => {
     expect(f.adapter.recepcionarFactura.mock.calls[0]![0].fechaEnvio).toBe("2026-10-23T14:56:13.873");
     expect(f.invoice.fecha_emision).toBe(fiscalDate);
     expect(f.invoice.xml_documento).toContain("<fechaEmision>2026-10-23T14:55:00.000</fechaEmision>");
+  });
+  it("tras timeout difiere la consulta y nunca programa una segunda recepcion", async () => {
+    const f = fixture("EN_COLA");
+    f.adapter.recepcionarFactura.mockRejectedValue(new AmbiguousSiatError());
+    await f.engine.emit(job);
+    expect(f.repository.enqueue).toHaveBeenCalledWith("invoice", "CONCILIAR_FACTURA", "conciliar:invoice", { facturaId: "invoice" }, new Date(Date.now() + 60_000).toISOString());
+    expect(f.adapter.recepcionarFactura).toHaveBeenCalledTimes(1);
+    expect(f.invoice.estado_fiscal).toBe("SIN_RESPUESTA");
   });
 
   it.each([
@@ -180,10 +189,13 @@ describe("recuperacion segura de recepcion SOAP", () => {
       mensajes: [{ codigo: 924, descripcion: "LA FACTURA O NOTA, NO EXISTE EN LA BASE DE DATOS DEL SIN" }],
     });
     await f.engine.reconcile(job);
+    expect(f.adapter.verificarFactura).toHaveBeenCalledWith(expect.objectContaining({ cufd: "CUFD_VIGENTE" }), savedCuf, { retries: 0 });
     expect(f.invoice).toMatchObject({ estado_fiscal: "SIN_RESPUESTA", codigo_estado: 902, transaccion: false });
-    expect(f.repository.stopJob).toHaveBeenCalledWith(job.id, "CONCILIACION_FACTURA_NO_ENCONTRADA_REQUIERE_REVISION");
+    expect(f.repository.retryJob).toHaveBeenCalledWith(job.id, 1, "CONCILIACION_FACTURA_AUN_NO_ENCONTRADA");
     expect(f.repository.completeJob).not.toHaveBeenCalled();
     expect(f.adapter.recepcionarFactura).not.toHaveBeenCalled();
     expect(f.invoice).toMatchObject({ cuf: savedCuf, xml_documento: savedXml, numero_factura: 1 });
+    await f.engine.reconcile({ ...job, intentos: 3 });
+    expect(f.repository.stopJob).toHaveBeenCalledWith(job.id, "CONCILIACION_FACTURA_NO_ENCONTRADA_REQUIERE_REVISION");
   });
 });
