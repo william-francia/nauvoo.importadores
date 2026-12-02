@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 
 const mocks = vi.hoisted(() => ({ rpc: vi.fn(), env: vi.fn(), fetch: vi.fn(), role: "administrador" }));
 vi.mock("../../supabase/functions/_shared/siat/repository.ts", () => ({ SiatRepository: class {} }));
+vi.mock("../../supabase/functions/_shared/siat/cancellation-recipient.ts", () => ({ prepareCancellationRecipient: async () => {} }));
 vi.mock("../../supabase/functions/_shared/siat/runtime.ts", () => ({
   serviceClient: () => ({ rpc: mocks.rpc }),
   authenticatedUser: async () => ({ authId: "11111111-1111-4111-8111-111111111111", profile: { rol: mocks.role } }),

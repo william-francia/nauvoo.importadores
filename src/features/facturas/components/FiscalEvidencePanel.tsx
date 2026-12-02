@@ -6,11 +6,11 @@ const PROTEGIDAS = new Set(["c2279bbb-e851-468b-afe6-8ebf0b436d28", "08dd889e-f2
 type Canal = "CORREO" | "WHATSAPP";
 type Tipo = "RESPUESTA_ORIGINAL" | "CONSULTA_SIN" | "OTRA";
 
-export default function FiscalEvidencePanel({ facturaId, estado, avisoAnulacion, avisoReversion, correoAutomatico, initialChannel = "CORREO", initialRecipient = "" }: { facturaId: string; estado: string; avisoAnulacion: string | null; avisoReversion: string | null; correoAutomatico: boolean; initialChannel?: Canal; initialRecipient?: string }) {
+export default function FiscalEvidencePanel({ facturaId, estado, avisoAnulacion, avisoReversion, correoAutomatico }: { facturaId: string; estado: string; avisoAnulacion: string | null; avisoReversion: string | null; correoAutomatico: boolean }) {
   const client = useQueryClient(); const protectedInvoice = PROTEGIDAS.has(facturaId.toLowerCase());
   const pendingReview = estado === "ANULACION_PENDIENTE" || estado === "REVERSION_PENDIENTE";
   const [mode, setMode] = useState(estado === "ANULADA" ? "ENVIO_ANULACION" : estado === "REVERTIDA" ? "ENVIO_REVERSION" : "PREPARAR_ANULACION");
-  const [canal, setCanal] = useState<Canal>(initialChannel); const [destinatario, setDestinatario] = useState(initialRecipient);
+  const [canal, setCanal] = useState<Canal>("CORREO"); const [destinatario, setDestinatario] = useState("");
   const [evidencia, setEvidencia] = useState(""); const [confirmacion, setConfirmacion] = useState(false);
   const [fechaEnvio, setFechaEnvio] = useState("");
   const [tipo, setTipo] = useState<Tipo>("RESPUESTA_ORIGINAL"); const [dictamen, setDictamen] = useState<"NO_CONCLUYENTE" | "EVIDENCIA_PARA_REVISION">("NO_CONCLUYENTE");

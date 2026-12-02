@@ -64,6 +64,14 @@ Deno.serve(async (request) => {
       if (job.factura_id) {
         try { const { deliverCheckout } = await import("./checkout-delivery.ts"); await deliverCheckout(repository, String(job.factura_id)); }
         catch { failures.push("ENTREGA_PENDIENTE: la factura conserva su estado fiscal."); }
+        if (["ANULAR_FACTURA", "CONCILIAR_ANULACION"].includes(String(job.tipo_tarea))) {
+          try {
+            const { deliverCancellation } = await import("./cancellation-delivery.ts");
+            const actor = typeof (job.payload as Record<string, unknown> | null)?.actor === "string" ? String((job.payload as Record<string, unknown>).actor) : "";
+            const state = await deliverCancellation(repository, String(job.factura_id), actor);
+            if (state === "INCIERTA") failures.push("AVISO_ANULACION_INCIERTO: revisar proveedor, sin reenvío automático.");
+          } catch { failures.push("AVISO_ANULACION_PENDIENTE: sin cambio fiscal."); }
+        }
       }
     }
     catch (error) { const message = errorMessage(error); failures.push(message); const payload = job.payload as Record<string, unknown> | null; await repository.retryJob(String(job.id), Number(job.intentos ?? 1), message, payload?.sinReintentoAutomatico === true || permanentError(message)); }

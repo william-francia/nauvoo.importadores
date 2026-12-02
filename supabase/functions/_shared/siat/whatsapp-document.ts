@@ -17,3 +17,23 @@ export async function sendWhatsAppDocument(c: WhatsAppConfig, to: string, pdf: U
   if (typeof id !== "string" || !id.startsWith("wamid.")) throw Error("WHATSAPP_RESULTADO_INCIERTO");
   return id; // Aceptado por proveedor; no equivale a entrega al comprador.
 }
+
+// Plantilla Utility aprobada con cuatro variables BODY posicionales:
+// emisor, número de factura, CUF y motivo de anulación.
+export async function sendWhatsAppCancellationNotice(c: WhatsAppConfig, cancellationTemplate: string, to: string,
+  fields: { issuer: string; invoiceNumber: string; cuf: string; reason: string }, transport: typeof fetch = fetch): Promise<string> {
+  if (!whatsappConfigured(c) || !/^[a-z0-9_]+$/.test(cancellationTemplate) || !/^\+?[1-9]\d{7,14}$/.test(to)
+    || Object.values(fields).some(value => !value.trim())) throw new Error("WHATSAPP_AVISO_NO_CONFIGURADO");
+  const response = await transport(`https://graph.facebook.com/${c.version}/${c.phoneId}/messages`, {
+    method: "POST", signal: AbortSignal.timeout(15000),
+    headers: { Authorization: `Bearer ${c.token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ messaging_product: "whatsapp", to: to.replace(/^\+/, ""), type: "template",
+      template: { name: cancellationTemplate, language: { code: c.language }, components: [{ type: "body", parameters:
+        [fields.issuer, fields.invoiceNumber, fields.cuf, fields.reason].map(text => ({ type: "text", text })) }] } }),
+  });
+  if (!response.ok) throw new Error("WHATSAPP_AVISO_RESULTADO_INCIERTO");
+  const result = await response.json().catch(() => null);
+  const id = result?.messages?.[0]?.id;
+  if (typeof id !== "string" || !id.startsWith("wamid.")) throw new Error("WHATSAPP_AVISO_RESULTADO_INCIERTO");
+  return id; // Aceptación del proveedor; la entrega se confirma por separado.
+}

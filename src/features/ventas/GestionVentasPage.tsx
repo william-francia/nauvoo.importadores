@@ -30,10 +30,15 @@ export default function GestionVentasPage() {
   const [correoVenta, setCorreoVenta] = useState<GestionVenta | null>(null);
   const [fiscalOperation, setFiscalOperation] = useState<{ factura: FacturaSiatResumen; kind: "cancel" | "reverse" } | null>(null);
   const [notification, setNotification] = useState<string | null>(null);
+  const [fiscalNoticeId, setFiscalNoticeId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [rollWidth, setRollWidth] = useState(80);
   const correo = useQuery({ queryKey: ["siat-correo-factura-capacidad"], queryFn: obtenerCapacidadCorreoFactura, enabled: admin && Boolean(correoVenta), retry: false, staleTime: 0 });
   const error = ventasQuery.error ?? facturasQuery.error;
+  const fiscalNoticeInvoice = facturasQuery.data?.find(item => item.id === fiscalNoticeId);
+  const visibleNotification = fiscalNoticeInvoice?.estadoFiscal === "ANULADA"
+    ? `Factura ${fiscalNoticeInvoice.numeroFactura} ANULADA oficialmente. La notificación al comprador se procesa por separado; si no hay proveedor configurado permanece pendiente.`
+    : notification;
   const documentActions: Partial<Record<FacturaAction, AccionDocumentoFiscal>> = { PDF_ROLLO: "PDF_ROLLO", PDF_MEDIO_OFICIO: "PDF_CARTA", XML: "XML", URL_SIN: "CONSULTA" };
 
   async function handleAction(action: FacturaAction, venta: GestionVenta) {
@@ -68,7 +73,7 @@ export default function GestionVentasPage() {
       <h1>Gestión de Ventas</h1><p>Ventas comerciales y documentos fiscales, con sus estados y ambientes diferenciados.</p></div>
       <div className="gestion-page-actions"><button type="button" className="gestion-button gestion-button--outline" onClick={() => setNotification("La exportación general se conectará posteriormente.")}>↓ Exportar</button><button type="button" className="gestion-button gestion-button--outline" onClick={() => setNotification("La exportación detallada se conectará posteriormente.")}>↓ Exportar detalles</button></div>
     </header>
-    {notification && <div className="gestion-notification gestion-notification--info" role="status"><p>{notification}</p><button type="button" onClick={() => setNotification(null)} aria-label="Cerrar aviso">×</button></div>}
+    {visibleNotification && <div className="gestion-notification gestion-notification--info" role="status"><p>{visibleNotification}</p><button type="button" onClick={() => { setNotification(null); setFiscalNoticeId(null); }} aria-label="Cerrar aviso">×</button></div>}
     {error && <div className="gestion-notification gestion-notification--warning" role="alert"><p>{error.message} No se pudo actualizar toda la información.</p></div>}
     <section className="gestion-card">
       <div className="gestion-card-header"><div><h2>Ventas y facturas registradas</h2><span>{ventasQuery.isLoading || facturasQuery.isLoading ? "Cargando datos reales…" : gestion.ventasFiltradas.length + " resultados"}</span></div>
@@ -87,6 +92,6 @@ export default function GestionVentasPage() {
         setNotification(result.estado === "ENVIADA" ? "El proveedor aceptó el correo con PDF y XML. La entrega al destinatario no está confirmada." : "El resultado del correo es incierto. No repitas el envío; requiere revisión administrativa.");
         setCorreoVenta(null);
       }} />
-    {fiscalOperation && <FiscalOperationModal key={`${fiscalOperation.factura.id}:${fiscalOperation.kind}`} factura={fiscalOperation.factura} kind={fiscalOperation.kind} onClose={() => setFiscalOperation(null)} onNotice={setNotification} />}
+    {fiscalOperation && <FiscalOperationModal key={`${fiscalOperation.factura.id}:${fiscalOperation.kind}`} factura={fiscalOperation.factura} kind={fiscalOperation.kind} onClose={() => setFiscalOperation(null)} onNotice={(text, invoiceId) => { setNotification(text); setFiscalNoticeId(invoiceId); }} />}
   </div>;
 }

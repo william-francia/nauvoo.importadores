@@ -16,6 +16,7 @@ import { generateCuf } from "../_shared/siat/cuf.ts";
 import { officialQrUrl } from "../_shared/siat/qr.ts";
 import { xsdSiat } from "../_shared/siat/xsd-embebidos.ts";
 import { CAFC_LINK_ENABLED } from "../_shared/siat/cafc-link-control.ts";
+import { prepareCancellationRecipient } from "../_shared/siat/cancellation-recipient.ts";
 
 const pilotControlFields = "emision_habilitada,autorizacion_habilitada_id,eku_fiscal_aprobado,eku_tipo_evidencia,eku_alcance,eku_declaracion_at,eku_aprobado_por,nit_cliente_verificado,nit_cliente_id,nit_cliente_documento,nit_ambiente,nit_codigo_respuesta,nit_consultado_at,nit_resultado,nit_verificado_at,eku_cert_sha256,eku_aprobado_at";
 const pilotCertificateHash = async () => {
@@ -472,6 +473,7 @@ Deno.serve(async (request) => {
       const sucursal = body.sucursalOperacionId == null ? null : String(body.sucursalOperacionId); const punto = body.puntoVentaOperacionId == null ? null : String(body.puntoVentaOperacionId);
       const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
       if ((sucursal && !uuid.test(sucursal)) || (punto && (!sucursal || !uuid.test(punto)))) throw new Error("Sucursal o punto de venta inválidos.");
+      if (action === "cancel") await prepareCancellationRecipient(repository, facturaId, user.authId, Deno.env.get("SIAT_NOTIFICACION_HMAC_KEY") ?? "");
       const { data, error } = await db.rpc("siat_solicitar_operacion_factura_confirmada", { p_factura_id: facturaId, p_operacion: action === "cancel" ? "ANULAR" : "REVERTIR_ANULACION", p_actor_auth_user_id: user.authId, p_motivo_codigo: motivo, p_confirmacion: body.confirmacion === true, p_no_utilizada_ddjj: action === "cancel" ? body.noUtilizadaDdjj === true : null, p_idempotencia: idempotencia, p_sucursal_operacion: sucursal, p_punto_venta_operacion: punto });
       if (error) throw error;
       if (action === "cancel" && data === "ANULACION_PENDIENTE") {
