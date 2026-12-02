@@ -1,17 +1,17 @@
 import { SiatRepository } from "../_shared/siat/repository.ts";
-import { json, secureEquals, serviceClient } from "../_shared/siat/runtime.ts";
+import { json, serviceClient } from "../_shared/siat/runtime.ts";
 
 const expiresWithin = (value: unknown, milliseconds: number) => !value || new Date(String(value)).getTime() <= Date.now() + milliseconds;
 
 Deno.serve(async (request) => {
   if (request.method !== "POST") return json({ error: "Método no permitido." }, 405);
-  const schedulerSecret = Deno.env.get("SIAT_SCHEDULER_SECRET") ?? "";
-  if (!schedulerSecret || !await secureEquals(request.headers.get("x-scheduler-secret") ?? "", schedulerSecret)) return json({ error: "No autorizado." }, 401);
   try {
     const db = serviceClient(); const repository = new SiatRepository(db); const config = await repository.configuration();
+    const { data: authorized, error: authError } = await db.rpc("siat_validar_scheduler", { p_token: request.headers.get("x-scheduler-secret") ?? "" });
+    if (authError || authorized !== true) return json({ error: "No autorizado." }, 401);
     const { error: nonceCleanupError } = await db.from("siat_agent_nonces").delete().lt("expira_at", new Date().toISOString());
     if (nonceCleanupError && nonceCleanupError.code !== "42P01") throw nonceCleanupError;
-    if (!config.siat_habilitado) return json({ queued: [], worker: "omitido" });
+    if (config.ambiente !== "PRUEBAS") return json({ queued: [], worker: "omitido" });
     const date = new Date().toISOString().slice(0, 10); const queued: string[] = [];
     const cuis = await repository.activeCuis(config);
     const renewCuis = !cuis || expiresWithin(cuis.fecha_expiracion, 5 * 24 * 60 * 60 * 1000);
@@ -23,10 +23,9 @@ Deno.serve(async (request) => {
     const { data: cufd, error: cufdError } = await cufdQuery.order("fecha_expiracion", { ascending: false }).limit(1).maybeSingle();
     if (cufdError) throw cufdError;
     if (renewCuis || !cufd || expiresWithin(cufd.fecha_expiracion, 2 * 60 * 60 * 1000)) {
-      await repository.enqueue(null, "RENOVAR_CUFD", `renovar_cufd:${date}`, { proceso: "mantenimiento" }); queued.push("RENOVAR_CUFD");
-    }
-    if (expiresWithin(config.ultima_sincronizacion_exitosa, 20 * 60 * 60 * 1000)) {
-      await repository.enqueue(null, "SINCRONIZAR_CATALOGOS", `sincronizacion:${date}`, { proceso: "mantenimiento" }); queued.push("SINCRONIZAR_CATALOGOS");
+      if (cuis) {
+        await repository.enqueue(null, "RENOVAR_CUFD", `renovar_cufd:${cuis.id}:${date}`, { proceso: "mantenimiento", sinReintentoAutomatico: true }); queued.push("RENOVAR_CUFD");
+      }
     }
     const workerSecret = Deno.env.get("SIAT_WORKER_SECRET") ?? ""; const baseUrl = Deno.env.get("SUPABASE_URL") ?? "";
     if (!workerSecret || !baseUrl) throw new Error("Worker SIAT no configurado.");

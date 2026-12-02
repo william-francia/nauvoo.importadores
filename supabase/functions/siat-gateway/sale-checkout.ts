@@ -37,7 +37,7 @@ export async function checkoutSale(body: Record<string, unknown>, request: Reque
     if (!cuis) throw Error("CUIS_NO_VIGENTE_REQUIERE_ADMINISTRACION");
     if (!await repository.activeCufd(config, String(cuis.id))) {
       // Un único trabajo por CUIS/día. Un fallo o timeout no crea otra solicitud.
-      const key = `checkout-cufd:${cuis.id}:${new Date().toISOString().slice(0,10)}`;
+      const key = `renovar_cufd:${cuis.id}:${new Date().toISOString().slice(0,10)}`;
       const existing = await db.from("siat_outbox").select("estado").eq("idempotency_key", key).maybeSingle();
       if (existing.error) throw existing.error;
       if (existing.data && existing.data.estado !== "PENDIENTE") throw Error("CUFD_RENOVACION_PENDIENTE_O_INCIERTA_REQUIERE_REVISION");

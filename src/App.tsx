@@ -30,6 +30,7 @@ function App() {
         if (isMounted) {
           setSession(data.session)
           setIsLoading(false)
+          if (data.session) void supabase.functions.invoke('siat-gateway', { body: { action: 'ensure-cufd' } }).catch(() => {})
         }
       })
       .catch(() => {
@@ -40,9 +41,12 @@ function App() {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    } = supabase.auth.onAuthStateChange((event, nextSession) => {
       setSession(nextSession)
       setIsLoading(false)
+      if (event === 'SIGNED_IN' && nextSession) {
+        queueMicrotask(() => { void supabase.functions.invoke('siat-gateway', { body: { action: 'ensure-cufd' } }).catch(() => {}) })
+      }
     })
 
     return () => {

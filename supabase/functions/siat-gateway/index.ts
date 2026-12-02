@@ -67,6 +67,22 @@ Deno.serve(async (request) => {
       const { checkoutSale } = await import("./sale-checkout.ts");
       return json(await checkoutSale(body, request, repository, user.authId, dispatchWorker), 200, origin);
     }
+    if (action === "ensure-cufd") {
+      const config = await repository.configuration();
+      if (config.ambiente !== "PRUEBAS") return json({ estado: "FUERA_DE_PRUEBAS" }, 200, origin);
+      const cuis = await repository.activeCuis(config);
+      if (!cuis) return json({ estado: "CUIS_NO_VIGENTE" }, 200, origin);
+      const active = await repository.activeCufd(config, String(cuis.id));
+      if (active && new Date(String(active.fecha_expiracion)).getTime() > Date.now() + 2 * 60 * 60 * 1000) return json({ estado: "VIGENTE", vence: active.fecha_expiracion }, 200, origin);
+      const key = `renovar_cufd:${cuis.id}:${new Date().toISOString().slice(0, 10)}`;
+      const { data: previous, error: previousError } = await db.from("siat_outbox").select("estado").eq("idempotency_key", key).maybeSingle();
+      if (previousError) throw previousError;
+      if (previous && !["PENDIENTE", "PROCESANDO"].includes(previous.estado)) return json({ estado: "REVISION_REQUERIDA" }, 200, origin);
+      if (!previous) await repository.enqueue(null, "RENOVAR_CUFD", key, { origen: "INICIO_SESION", sinReintentoAutomatico: true });
+      try { await dispatchWorker(); } catch { return json({ estado: "PENDIENTE" }, 202, origin); }
+      const renewed = await repository.activeCufd(config, String(cuis.id));
+      return json({ estado: renewed ? "VIGENTE" : "PENDIENTE", vence: renewed?.fecha_expiracion ?? null }, renewed ? 200 : 202, origin);
+    }
     if (action === "invoice-email-capabilities" || action === "invoice-email-send") {
       if (!isAdmin(String(user.profile.rol))) throw new Error("Documentos fiscales reservados a administración.");
       const apiKey = Deno.env.get("RESEND_API_KEY") ?? "", from = Deno.env.get("SIAT_EMAIL_FROM") ?? "", hmacKey = Deno.env.get("SIAT_NOTIFICACION_HMAC_KEY") ?? "";
