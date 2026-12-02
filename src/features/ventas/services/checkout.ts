@@ -1,9 +1,16 @@
 import { supabase } from "../../../lib/supabase";
+import { normalizeCustomerPhone } from "../../../lib/bolivian-phone";
 import type { RegistrarVentaInput } from "../types/ventas.types";
 export type CanalEntrega = "NINGUNO" | "CORREO" | "WHATSAPP";
 export type EntregaVenta = { canal: CanalEntrega; destinatario: string; consentimiento: boolean };
+export function whatsappRecipient(phone: string | null | undefined): string | null {
+  try {
+    const normalized = normalizeCustomerPhone(phone);
+    return normalized && (!normalized.startsWith("+591") || /^\+591[67]\d{7}$/.test(normalized)) ? normalized : null;
+  } catch { return null; }
+}
 export function canalInicial(cliente: { correo?: string | null; telefono?: string | null } | null): CanalEntrega {
-  return cliente?.telefono?.trim() ? "WHATSAPP" : cliente?.correo?.trim() ? "CORREO" : "NINGUNO";
+  return whatsappRecipient(cliente?.telefono) ? "WHATSAPP" : cliente?.correo?.trim() ? "CORREO" : "NINGUNO";
 }
 export type CheckoutResult = { ventaId: string; facturaId: string; estadoFiscal: string; codigoEstado: number | null; transaccion: boolean | null; recepcionPersistida: boolean; entrega: string };
 export function mensajeCheckout(result: CheckoutResult) {
@@ -16,7 +23,10 @@ export async function confirmarVentaFiscal(venta: RegistrarVentaInput, entrega: 
   if (error) {
     const response = (error as { context?: Response }).context;
     const detail = response instanceof Response ? await response.clone().json().catch(() => null) : null;
-    throw new Error(detail?.error ?? "No se pudo confirmar el resultado. Conserve la solicitud y consulte Gestión de ventas antes de reintentar.");
+    const message = detail?.error;
+    throw new Error(message === "DESTINATARIO_WHATSAPP_INVALIDO" || message === "DESTINATARIO_WHATSAPP_REQUIERE_CODIGO_PAIS"
+      ? "El WhatsApp del cliente debe ser un celular boliviano de 8 dígitos o un número internacional con código de país. Corrígelo antes de confirmar."
+      : message ?? "No se pudo confirmar el resultado. Conserve la solicitud y consulte Gestión de ventas antes de reintentar.");
   }
   if (!data?.ventaId || !data?.facturaId) throw Error("Resultado incompleto: consulte Gestión de ventas antes de reintentar.");
   return data as CheckoutResult;

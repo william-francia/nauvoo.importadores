@@ -5,11 +5,13 @@ import { buildEmailNotice, sendResendEmail } from "../../supabase/functions/_sha
 import { vi } from "vitest";
 
 describe("notificación y revisión 9A, sin envíos", () => {
-  it("valida destinatarios sin inventarlos y exige prefijo internacional", () => {
+  it("normaliza celulares bolivianos y conserva números internacionales", () => {
     expect(normalizeRecipient("CORREO", " TEST@EXAMPLE.COM ")).toBe("test@example.com");
     expect(() => normalizeRecipient("CORREO", "ninguno")).toThrow("CORREO_INVALIDO");
     expect(normalizeRecipient("WHATSAPP", "+591 7000-0000")).toBe("+59170000000");
-    expect(() => normalizeRecipient("WHATSAPP", "70000000")).toThrow("CODIGO_PAIS");
+    expect(normalizeRecipient("WHATSAPP", "63257097")).toBe("+59163257097");
+    expect(normalizeRecipient("WHATSAPP", "+59163257097")).toBe("+59163257097");
+    expect(() => normalizeRecipient("WHATSAPP", "12345678")).toThrow("WHATSAPP_INVALIDO");
   });
 
   it("protege el destinatario y exige clave específica configurada", async () => {

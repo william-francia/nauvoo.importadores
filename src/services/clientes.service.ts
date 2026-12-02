@@ -5,6 +5,7 @@ import type {
   CrearClienteInput,
   EditarClienteInput,
 } from "../types/cliente.types";
+import { normalizeCustomerPhone } from "../lib/bolivian-phone";
 
 const CLIENTES_TABLE = "clientes";
 
@@ -83,8 +84,7 @@ export async function crearCliente(
 
     correo: input.correo.trim(),
 
-    telefono:
-      input.telefono?.trim() || null,
+    telefono: normalizeCustomerPhone(input.telefono),
 
     activo: true,
   };
@@ -141,8 +141,7 @@ export async function editarCliente(
 
     correo: input.correo.trim(),
 
-    telefono:
-      input.telefono?.trim() || null,
+    telefono: normalizeCustomerPhone(input.telefono),
   };
 
   const { data, error } = await supabase

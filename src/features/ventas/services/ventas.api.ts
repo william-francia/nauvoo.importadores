@@ -1,4 +1,5 @@
 import { supabase } from "../../../lib/supabase";
+import { normalizeCustomerPhone } from "../../../lib/bolivian-phone";
 import type {
   ClienteVenta,
   NuevoClienteInput,
@@ -65,7 +66,7 @@ export async function crearClienteRapido(input: NuevoClienteInput): Promise<Clie
       numero_documento: input.numero_documento.trim(),
       complemento: input.complemento?.trim() || null,
       correo: input.correo.trim() || null,
-      telefono: input.telefono?.trim() || null,
+      telefono: normalizeCustomerPhone(input.telefono),
       activo: true,
     })
     .select("id, codigo_cliente, nombre_razon_social, tipo_documento, numero_documento, complemento, correo, telefono")

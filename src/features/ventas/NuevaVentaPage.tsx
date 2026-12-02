@@ -15,7 +15,7 @@ import { AlertTriangle, RotateCcw, X } from "lucide-react";
 
 import { useVentaDraft } from "./hooks/useVentaDraft";
 
-import { confirmarVentaFiscal, canalInicial, mensajeCheckout, type CanalEntrega } from "./services/checkout";
+import { confirmarVentaFiscal, canalInicial, mensajeCheckout, whatsappRecipient, type CanalEntrega } from "./services/checkout";
 
 import type {
   ClienteVenta,
@@ -40,8 +40,10 @@ export default function NuevaVentaPage() {
   const [entregaSeleccion, setEntregaSeleccion] = useState<{ cliente: string; canal: CanalEntrega } | null>(null);
   const [destinoConfirmado, setDestinoConfirmado] = useState(false);
   const [resultadoFiscal, setResultadoFiscal] = useState("");
-  const canal = entregaSeleccion?.cliente === venta.cliente?.id ? entregaSeleccion!.canal : canalInicial(venta.cliente);
-  const destinatario = canal === "WHATSAPP" ? venta.cliente?.telefono ?? "" : canal === "CORREO" ? venta.cliente?.correo ?? "" : "";
+  const canal = entregaSeleccion && entregaSeleccion.cliente === venta.cliente?.id
+    ? entregaSeleccion.canal
+    : canalInicial(venta.cliente);
+  const destinatario = canal === "WHATSAPP" ? whatsappRecipient(venta.cliente?.telefono) ?? "" : canal === "CORREO" ? venta.cliente?.correo ?? "" : "";
 
   const [
     modalClienteAbierto,
@@ -449,6 +451,9 @@ export default function NuevaVentaPage() {
             />
 
             <p className="venta-none">La identificación fiscal se valida antes de confirmar la venta. No se permiten NIT inválidos.</p>
+            {venta.cliente?.telefono && !whatsappRecipient(venta.cliente.telefono) && (
+              <p className="venta-none">El teléfono de este cliente no es un celular válido para WhatsApp. Puedes continuar sin envío por WhatsApp o corregirlo en Clientes.</p>
+            )}
           </section>
 
           <PagoPanel
@@ -498,7 +503,7 @@ export default function NuevaVentaPage() {
           <label>Entrega de factura
             <select value={canal} disabled={procesando} onChange={(event) => { setEntregaSeleccion({ cliente: venta.cliente!.id, canal: event.target.value as CanalEntrega }); setDestinoConfirmado(false); }}>
               <option value="NINGUNO">Sin envío / descargar PDF</option>
-              {venta.cliente?.telefono && <option value="WHATSAPP">WhatsApp</option>}
+              {whatsappRecipient(venta.cliente?.telefono) && <option value="WHATSAPP">WhatsApp</option>}
               {venta.cliente?.correo && <option value="CORREO">Correo electrónico</option>}
             </select>
           </label>

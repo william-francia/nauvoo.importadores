@@ -8,8 +8,11 @@ export function normalizeRecipient(channel: NotificationChannel, raw: unknown): 
     if (email.length > 254 || !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email)) throw new Error("DESTINATARIO_CORREO_INVALIDO");
     return email;
   }
-  const phone = value.replace(/[\s()-]/g, "");
-  if (!/^\+[1-9]\d{7,14}$/.test(phone)) throw new Error("DESTINATARIO_WHATSAPP_REQUIERE_CODIGO_PAIS");
+  let phone = value.replace(/[\s()-]/g, "");
+  if (/^[67]\d{7}$/.test(phone)) phone = `+591${phone}`;
+  if (!/^\+[1-9]\d{7,14}$/.test(phone) || (phone.startsWith("+591") && !/^\+591[67]\d{7}$/.test(phone))) {
+    throw new Error("DESTINATARIO_WHATSAPP_INVALIDO");
+  }
   return phone;
 }
 

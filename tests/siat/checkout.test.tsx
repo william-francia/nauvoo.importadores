@@ -1,7 +1,8 @@
 import { describe,it,expect,vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 vi.mock("../../src/lib/supabase",()=>({supabase:{functions:{invoke:vi.fn()}}}));
-import { canalInicial,mensajeCheckout,confirmarVentaFiscal } from "../../src/features/ventas/services/checkout";
+import { canalInicial,mensajeCheckout,confirmarVentaFiscal,whatsappRecipient } from "../../src/features/ventas/services/checkout";
+import { normalizeCustomerPhone } from "../../src/lib/bolivian-phone";
 import { supabase } from "../../src/lib/supabase";
 import ConfirmarVentaModal from "../../src/features/ventas/components/ConfirmarVentaModal";
 import NuevoClienteModal from "../../src/features/ventas/components/NuevoClienteModal";
@@ -11,6 +12,16 @@ describe('Checkout y entrega sin operaciones reales',()=>{
  it('selecciona canal sin obligar contactos',()=>{
   expect(canalInicial(null)).toBe('NINGUNO');expect(canalInicial({correo:'x@example.invalid'})).toBe('CORREO');
   expect(canalInicial({correo:'x@example.invalid',telefono:'+59170000000'})).toBe('WHATSAPP');
+  expect(canalInicial({telefono:'63257097'})).toBe('WHATSAPP');
+  expect(whatsappRecipient('63257097')).toBe('+59163257097');
+  expect(canalInicial({correo:'x@example.invalid',telefono:'22345678'})).toBe('CORREO');
+ });
+ it('guarda teléfono opcional normalizado y no duplica +591',()=>{
+  expect(normalizeCustomerPhone('')).toBeNull();
+  expect(normalizeCustomerPhone('63257097')).toBe('+59163257097');
+  expect(normalizeCustomerPhone('+591 6325-7097')).toBe('+59163257097');
+  expect(normalizeCustomerPhone('+59163257097')).toBe('+59163257097');
+  expect(()=>normalizeCustomerPhone('12345678')).toThrow('8 dígitos');
  });
  it('registro comercial permite ambos contactos vacios',()=>{
   const html=renderToStaticMarkup(<NuevoClienteModal abierto onCerrar={()=>{}} onClienteCreado={()=>{}}/>);

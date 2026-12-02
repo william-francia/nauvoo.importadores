@@ -12,7 +12,7 @@ export function validateCheckout(body: Record<string, unknown>) {
   if (!["NINGUNO", "CORREO", "WHATSAPP"].includes(String(entrega.canal))) throw Error("CANAL_INVALIDO");
   if (entrega.canal !== "NINGUNO") {
     if (entrega.consentimiento !== true) throw Error("CONFIRME_DESTINATARIO_Y_CONSENTIMIENTO");
-    normalizeRecipient(entrega.canal as "CORREO" | "WHATSAPP", entrega.destinatario);
+    entrega.destinatario = normalizeRecipient(entrega.canal as "CORREO" | "WHATSAPP", entrega.destinatario);
   }
   return { venta: row(body.venta), entrega };
 }
