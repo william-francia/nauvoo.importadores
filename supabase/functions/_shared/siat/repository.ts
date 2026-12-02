@@ -19,8 +19,8 @@ export class SiatRepository {
     return data as Record<string, unknown>;
   }
 
-  async claim(workerId: string, allowCancellation = false) {
-    const { data, error } = await this.db.rpc("siat_reclamar_outbox_9a", { p_worker_id: workerId, p_lock_segundos: 120, p_habilitar_anulacion: allowCancellation });
+  async claim(workerId: string, allowCancellation = false, allowReversal = false) {
+    const { data, error } = await this.db.rpc("siat_reclamar_outbox_9a_v2", { p_worker_id: workerId, p_lock_segundos: 120, p_habilitar_anulacion: allowCancellation, p_habilitar_reversion: allowReversal });
     if (error) fail(error, "No se pudo reclamar el outbox.");
     return (data?.[0] ?? null) as Record<string, unknown> | null;
   }

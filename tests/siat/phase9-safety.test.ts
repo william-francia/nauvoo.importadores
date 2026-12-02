@@ -172,7 +172,7 @@ describe("Paso 9: operaciones seguras simuladas, sin red", () => {
     const opJob = reverse ? { ...job, payload: { ...payload, operacion: "REVERTIR_ANULACION" } } : job;
     if (reverse) { f.adapter.revertirAnulacion.mockResolvedValue(response(code, false)); await f.engine.reverse(opJob); }
     else { f.adapter.anularFactura.mockResolvedValue(response(code, false)); await f.engine.cancel(opJob); }
-    expect(f.invoice.estado_fiscal).toBe(reverse ? "REVERSION_PENDIENTE" : "ANULACION_PENDIENTE");
+    expect(f.invoice.estado_fiscal).toBe(reverse ? "ANULADA" : "ANULACION_PENDIENTE");
     expect(f.repository.stopJob).toHaveBeenCalledOnce(); expect(f.repository.enqueue).not.toHaveBeenCalled();
   });
 
@@ -180,7 +180,7 @@ describe("Paso 9: operaciones seguras simuladas, sin red", () => {
     const f = fixture("REVERSION_PENDIENTE"); const raw = response(909, false); raw.mensajes = [{ codigo: code, descripcion: "Motivo oficial simulado" }];
     f.adapter.revertirAnulacion.mockResolvedValue(raw);
     await f.engine.reverse({ ...job, payload: { ...payload, operacion: "REVERTIR_ANULACION" } });
-    expect(f.invoice.estado_fiscal).toBe("REVERSION_PENDIENTE"); expect(String(f.invoice.ultimo_error_sanitizado)).toContain(String(code));
+    expect(f.invoice.estado_fiscal).toBe("ANULADA"); expect(String(f.invoice.ultimo_error_sanitizado)).toContain(String(code));
     expect(f.repository.stopJob).toHaveBeenCalledOnce(); expect(f.repository.enqueue).not.toHaveBeenCalled();
   });
 
@@ -347,7 +347,7 @@ describe("Paso 9: operaciones seguras simuladas, sin red", () => {
     expect(sql).toContain("FOR UPDATE"); expect(sql).toContain("p_confirmacion IS DISTINCT FROM true");
     expect(sql).toContain("v_factura.fecha_reversion IS NOT NULL"); expect(sql).toContain("REVOKE ALL ON FUNCTION public.siat_solicitar_operacion_factura");
     const gateway = readFileSync("supabase/functions/siat-gateway/index.ts", "utf8");
-    expect(gateway).toContain('["prepare-invoice", "reverse"].includes(action)'); expect(gateway).toContain('SIAT_ANULACION_PILOTO_HABILITADA');
+    expect(gateway).toContain('SIAT_REVERSION_PILOTO_HABILITADA'); expect(gateway).toContain('SIAT_ANULACION_PILOTO_HABILITADA');
     const ui = readFileSync("src/features/facturas/components/SiatShared.tsx", "utf8");
     expect(ui).toContain("capabilities.data?.reversion !== true"); expect(ui).toContain("destinationReady");
     expect(readFileSync("src/features/facturas/components/FiscalEvidencePanel.tsx", "utf8")).toContain("entrega no verificada");

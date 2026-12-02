@@ -147,7 +147,7 @@ export default function FacturaActionsMenu({
             {venta.numeroFactura}
           </div>
 
-          {ACTIONS.filter((item) => (item.action !== "ANULAR" && item.action !== "REVERTIR") || (canIssueInvoice && (item.action === "ANULAR" ? venta.estado === "VALIDADA" || venta.estado === "REVERTIDA" : venta.estado === "ANULADA"))).map((item) => (
+          {ACTIONS.filter((item) => (item.action !== "ANULAR" && item.action !== "REVERTIR") || (canIssueInvoice && (item.action === "ANULAR" ? venta.estado === "VALIDADA" : venta.estado === "ANULADA"))).map((item) => (
             <button
               type="button"
               key={item.action}

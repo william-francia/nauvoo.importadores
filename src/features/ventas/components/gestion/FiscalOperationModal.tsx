@@ -48,9 +48,11 @@ export default function FiscalOperationModal({ factura, kind, onClose, onNotice 
     : motives.error && kind === "cancel" ? "No se pudo cargar el catálogo oficial de motivos. Actualice antes de anular."
     : current?.estadoFiscal === "REVERTIDA" || current?.auditoria.some(item => item.accion === "REVERSION_ANULACION") ? "Esta factura ya fue revertida y no puede volver a anularse."
     : !validInvoice ? kind === "cancel" ? "La factura debe estar VALIDADA con respuesta oficial 908 y código de recepción." : "Solo una factura ANULADA puede solicitar reversión."
-    : !enabled ? kind === "cancel" ? "La anulación en PRUEBAS está deshabilitada. Administración debe habilitar el control fiscal existente." : "Reversión no disponible: el SIN exige que el sistema supere las pruebas de autorización de la Etapa XI (posible código 3011). Administración debe comprobar la habilitación del sistema en el seguimiento oficial antes de activar esta operación en PILOTO." : "";
+    : !enabled ? kind === "cancel" ? "La anulación en PRUEBAS está deshabilitada. Administración debe habilitar el control fiscal existente." : "La capacidad de prueba de reversión en PILOTO está deshabilitada." : "";
   const notification = notices.data?.notificaciones.find(item => item.operacion === "ANULACION");
-  const resultMessage = current?.estadoFiscal === "ANULADA"
+  const resultMessage = kind === "reverse" && current?.estadoFiscal === "REVERTIDA" ? "Reversión confirmada por el SIN (907). La factura vuelve a ser válida y no admite una nueva anulación."
+    : kind === "reverse" && current?.estadoFiscal === "ANULADA" ? "Reversión no confirmada; consulte la respuesta oficial antes de otro intento."
+    : current?.estadoFiscal === "ANULADA"
     ? `Anulación fiscal confirmada por el SIN (905). Notificación al comprador: ${notification?.estado === "ENVIADA" ? "aceptada por proveedor; entrega no confirmada" : notification?.estado === "ENTREGA_CONFIRMADA" ? "entrega confirmada" : "pendiente; no se registró ningún envío"}.`
     : current?.estadoFiscal === "ANULACION_PENDIENTE" ? "Solicitud de anulación registrada. Esperando respuesta oficial del SIN; no repita la operación."
     : current?.estadoFiscal === "VALIDADA" ? "Solicitud en procesamiento. Consulte el estado fiscal antes de otra acción."

@@ -393,8 +393,8 @@ export class SiatEngine {
     catch (error) { return unknown(errorMessage(error)); }
     const problems = reversalProblemCodes(response);
     if (response.transaccion === false && response.codigoEstado !== 907 && problems.length) {
-      await this.repository.updateInvoice(invoiceId, { respuesta_reversion: response.rawSanitizado, mensajes_siat: response.mensajes, ultimo_error_sanitizado: `Reversión rechazada por el SIN (${problems.join(", ")}); requiere revisión administrativa.` });
-      await this.repository.audit(invoiceId, "REVERSION_RECHAZADA_REVISION", "REVERSION_PENDIENTE", "REVERSION_PENDIENTE", { codigoEstado: response.codigoEstado, codigosRespuesta: problems, respuesta: response.rawSanitizado }, "FALLIDO");
+      await this.repository.updateInvoice(invoiceId, { estado_fiscal: "ANULADA", respuesta_reversion: response.rawSanitizado, mensajes_siat: response.mensajes, ultimo_error_sanitizado: `Reversión rechazada por el SIN (${problems.join(", ")}); requiere revisión administrativa.` });
+      await this.repository.audit(invoiceId, "REVERSION_RECHAZADA_REVISION", "REVERSION_PENDIENTE", "ANULADA", { codigoEstado: response.codigoEstado, codigosRespuesta: problems, respuesta: response.rawSanitizado }, "FALLIDO");
       await this.repository.stopJob(String(job.id), "REVERSION_RECHAZADA_REQUIERE_REVISION"); return;
     }
     if (response.transaccion !== true || response.codigoEstado !== 907 || problems.length) return unknown("Respuesta de reversión no concluyente; requiere conciliación.", response);

@@ -46,8 +46,7 @@ describe("Anulación desde Gestión de ventas", () => {
   it("explica el bloqueo oficial de reversión y no presenta un botón activo", () => {
     state.status = "ANULADA";
     const html = renderToStaticMarkup(<FiscalOperationModal factura={{ ...invoice, estadoFiscal: "ANULADA" }} kind="reverse" onClose={() => {}} onNotice={() => {}} />);
-    expect(html).toContain("Etapa XI");
-    expect(html).toContain("3011");
+    expect(html).toContain("capacidad de prueba de reversión en PILOTO");
     expect(html).toContain("Reversión no habilitada</button>");
     expect(html).toContain('disabled=""');
   });

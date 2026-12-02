@@ -38,6 +38,8 @@ export default function GestionVentasPage() {
   const fiscalNoticeInvoice = facturasQuery.data?.find(item => item.id === fiscalNoticeId);
   const visibleNotification = fiscalNoticeInvoice?.estadoFiscal === "ANULADA"
     ? `Factura ${fiscalNoticeInvoice.numeroFactura} ANULADA oficialmente. La notificación al comprador se procesa por separado; si no hay proveedor configurado permanece pendiente.`
+    : fiscalNoticeInvoice?.estadoFiscal === "REVERTIDA"
+    ? `Factura ${fiscalNoticeInvoice.numeroFactura} VÁLIDA tras la reversión oficial de su anulación. No admite otra anulación; el aviso al comprador permanece pendiente hasta confirmar su envío.`
     : notification;
   const documentActions: Partial<Record<FacturaAction, AccionDocumentoFiscal>> = { PDF_ROLLO: "PDF_ROLLO", PDF_MEDIO_OFICIO: "PDF_CARTA", XML: "XML", URL_SIN: "CONSULTA" };
 

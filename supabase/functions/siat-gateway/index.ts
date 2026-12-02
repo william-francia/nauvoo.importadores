@@ -164,7 +164,8 @@ Deno.serve(async (request) => {
       const config = await repository.configuration();
       const cancelacion = config.ambiente === "PRUEBAS" && Deno.env.get("SIAT_ANULACION_PILOTO_HABILITADA") === "true" && (Deno.env.get("SIAT_NOTIFICACION_HMAC_KEY") ?? "").length >= 32;
       const correoAutomatico = (Deno.env.get("SIAT_NOTIFICACION_HMAC_KEY") ?? "").length >= 32 && Boolean((Deno.env.get("RESEND_API_KEY") ?? "").trim()) && Boolean((Deno.env.get("SIAT_EMAIL_FROM") ?? "").trim());
-      return json({ cancelacion, reversion: false, correoAutomatico }, 200, origin);
+      const reversion = config.ambiente === "PRUEBAS" && Deno.env.get("SIAT_REVERSION_PILOTO_HABILITADA") === "true" && (Deno.env.get("SIAT_NOTIFICACION_HMAC_KEY") ?? "").length >= 32;
+      return json({ cancelacion, reversion, correoAutomatico }, 200, origin);
     }
     if (action === "9a-notification-status") {
       if (!isAdmin(String(user.profile.rol))) throw new Error("Operación reservada a administración.");
@@ -456,7 +457,7 @@ Deno.serve(async (request) => {
       const worker = await dispatchWorker();
       return json({ estado: worker.processed > 0 ? "PROCESADA" : "EN_COLA", worker }, 202, origin);
     }
-    if (["prepare-invoice", "reverse"].includes(action) || (action === "cancel" && (Deno.env.get("SIAT_ANULACION_PILOTO_HABILITADA") !== "true" || (Deno.env.get("SIAT_NOTIFICACION_HMAC_KEY") ?? "").length < 32))) {
+    if (action === "prepare-invoice" || (action === "reverse" && (Deno.env.get("SIAT_REVERSION_PILOTO_HABILITADA") !== "true" || (Deno.env.get("SIAT_NOTIFICACION_HMAC_KEY") ?? "").length < 32)) || (action === "cancel" && (Deno.env.get("SIAT_ANULACION_PILOTO_HABILITADA") !== "true" || (Deno.env.get("SIAT_NOTIFICACION_HMAC_KEY") ?? "").length < 32))) {
       return json({ error: "Esta operación fiscal permanece bloqueada hasta un paso posterior." }, 409, origin);
     }
     if (action === "prepare-invoice") {
@@ -473,10 +474,10 @@ Deno.serve(async (request) => {
       const sucursal = body.sucursalOperacionId == null ? null : String(body.sucursalOperacionId); const punto = body.puntoVentaOperacionId == null ? null : String(body.puntoVentaOperacionId);
       const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
       if ((sucursal && !uuid.test(sucursal)) || (punto && (!sucursal || !uuid.test(punto)))) throw new Error("Sucursal o punto de venta inválidos.");
-      if (action === "cancel") await prepareCancellationRecipient(repository, facturaId, user.authId, Deno.env.get("SIAT_NOTIFICACION_HMAC_KEY") ?? "");
+      await prepareCancellationRecipient(repository, facturaId, user.authId, Deno.env.get("SIAT_NOTIFICACION_HMAC_KEY") ?? "", action === "cancel" ? "ANULACION" : "REVERSION");
       const { data, error } = await db.rpc("siat_solicitar_operacion_factura_confirmada", { p_factura_id: facturaId, p_operacion: action === "cancel" ? "ANULAR" : "REVERTIR_ANULACION", p_actor_auth_user_id: user.authId, p_motivo_codigo: motivo, p_confirmacion: body.confirmacion === true, p_no_utilizada_ddjj: action === "cancel" ? body.noUtilizadaDdjj === true : null, p_idempotencia: idempotencia, p_sucursal_operacion: sucursal, p_punto_venta_operacion: punto });
       if (error) throw error;
-      if (action === "cancel" && data === "ANULACION_PENDIENTE") {
+      if ((action === "cancel" && data === "ANULACION_PENDIENTE") || (action === "reverse" && data === "REVERSION_PENDIENTE")) {
         // La RPC ya confirmó la solicitud. Un fallo de despacho no la deshace
         // ni autoriza otro envío; el estado fiscal se consulta por separado.
         try { return json({ estado: data, worker: await dispatchWorker() }, 202, origin); }

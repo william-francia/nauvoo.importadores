@@ -57,8 +57,10 @@ Deno.serve(async (request) => {
   }
   const workerId = `edge-${crypto.randomUUID()}`; let processed = 0; const failures: string[] = [];
   const allowCancellation = Deno.env.get("SIAT_ANULACION_PILOTO_HABILITADA") === "true" && (Deno.env.get("SIAT_NOTIFICACION_HMAC_KEY") ?? "").length >= 32;
+  const allowReversal = Deno.env.get("SIAT_REVERSION_PILOTO_HABILITADA") === "true" && (Deno.env.get("SIAT_NOTIFICACION_HMAC_KEY") ?? "").length >= 32
+    && (await repository.configuration()).ambiente === "PRUEBAS";
   for (let index = 0; index < 10; index += 1) {
-    const job = contingency ? await repository.claimContingency(workerId, Deno.env.get("SIAT_CONTINGENCIA_AGENTE_CODIGO")!) : await repository.claim(workerId, allowCancellation); if (!job) break;
+    const job = contingency ? await repository.claimContingency(workerId, Deno.env.get("SIAT_CONTINGENCIA_AGENTE_CODIGO")!) : await repository.claim(workerId, allowCancellation, allowReversal); if (!job) break;
     try {
       await engine.process(job); processed += 1;
       if (job.factura_id) {
