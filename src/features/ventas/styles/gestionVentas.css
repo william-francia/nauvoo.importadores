@@ -678,6 +678,26 @@
     padding: 18px;
 }
 
+.gestion-fiscal-destination {
+    display: grid;
+    gap: 9px;
+    margin-top: 14px;
+    padding: 12px;
+    border: 1px solid var(--gv-border);
+    border-radius: 5px;
+    background: #fbfcfd;
+}
+
+.gestion-fiscal-destination p {
+    margin: 0;
+    line-height: 1.5;
+}
+
+.gestion-fiscal-destination .gestion-field input,
+.gestion-fiscal-destination .gestion-field select {
+    width: 100%;
+}
+
 .gestion-modal__footer {
     display: flex;
 

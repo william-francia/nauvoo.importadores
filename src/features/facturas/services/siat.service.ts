@@ -131,6 +131,15 @@ export async function obtenerFacturaSiat(id: string): Promise<FacturaSiatDetalle
   };
 }
 
+export async function obtenerContactoCompradorFactura(ventaId: string): Promise<{ telefono: string | null; correo: string | null }> {
+  if (!ventaId) return { telefono: null, correo: null };
+  const { data, error } = await supabase.from("ventas")
+    .select("cliente:clientes(telefono,correo)").eq("id", ventaId).maybeSingle();
+  if (error) throw new Error("No se pudo consultar el contacto del comprador; ingréselo manualmente y verifíquelo.");
+  const cliente = relation(object(data).cliente);
+  return { telefono: cliente.telefono ? text(cliente.telefono) : null, correo: cliente.correo ? text(cliente.correo) : null };
+}
+
 export async function obtenerRolActual(): Promise<string | null> {
   const { data: authData } = await supabase.auth.getUser();
   if (!authData.user) return null;
