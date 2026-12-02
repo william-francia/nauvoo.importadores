@@ -67,5 +67,5 @@ export async function checkoutSale(body: Record<string, unknown>, request: Reque
   if (saved.reutilizada !== true) try { await dispatch(); } catch { procesamiento = "Venta registrada; resultado fiscal pendiente. No vuelva a registrar la venta."; }
   const invoice = await repository.invoice(String(saved.facturaId));
   const delivery = await db.from("siat_checkout_ventas").select("entrega_estado").eq("id", String(body.idempotencia)).single();
-  return { ...saved, estadoFiscal: invoice.estado_fiscal, codigoEstado: invoice.codigo_estado, transaccion: invoice.transaccion, recepcionPersistida: Boolean(invoice.codigo_recepcion), entrega: delivery.data?.entrega_estado ?? "PENDIENTE", procesamiento };
+  return { ...saved, estadoFiscal: invoice.estado_fiscal, codigoEstado: invoice.codigo_estado, transaccion: invoice.transaccion, recepcionPersistida: Boolean(invoice.codigo_recepcion), motivoFiscal: Array.isArray(invoice.mensajes_siat) ? invoice.mensajes_siat.map((item: { descripcion?: unknown }) => String(item.descripcion ?? "")).filter(Boolean).join("; ").slice(0, 300) : null, entrega: delivery.data?.entrega_estado ?? "PENDIENTE", procesamiento };
 }

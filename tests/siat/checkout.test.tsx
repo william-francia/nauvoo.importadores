@@ -34,10 +34,15 @@ describe('Checkout y entrega sin operaciones reales',()=>{
   expect(mensajeCheckout({...r,recepcionPersistida:false})).not.toContain('emitida correctamente');
   expect(mensajeCheckout({...r,transaccion:false})).not.toContain('emitida correctamente');
   expect(mensajeCheckout({...r,estadoFiscal:'SIN_RESPUESTA'})).toContain('No vuelva a registrar');
+  expect(mensajeCheckout({...r,estadoFiscal:'RECHAZADA',codigoEstado:902,transaccion:false,recepcionPersistida:false,motivoFiscal:'924: LA FACTURA NO EXISTE EN LA BASE DE DATOS DEL SIN'})).toContain('recepción inicial no fue confirmada');
+  expect(mensajeCheckout({...r,entrega:'CONFIGURACION_PENDIENTE'})).toContain('Entrega pendiente');
  });
  it('deshabilita confirmacion mientras procesa y muestra estado real',()=>{
   expect(renderToStaticMarkup(<ConfirmarVentaModal abierto procesando total="5" cliente="Sintetico" onCancelar={()=>{}}/>)).toMatch(/disabled=""[^>]*>Procesando/);
   expect(renderToStaticMarkup(<ConfirmarVentaModal abierto exitoso resultado="Venta registrada; fiscal pendiente" total="5" cliente="Sintetico" onCancelar={()=>{}}/>)).toContain('fiscal pendiente');
+  const rejected=renderToStaticMarkup(<ConfirmarVentaModal abierto exitoso fiscalValidado={false} resultado="Factura no validada" total="5" cliente="Sintetico" onCancelar={()=>{}}/>);
+  expect(rejected).toContain('Venta registrada; factura no validada');
+  expect(rejected).not.toContain('venta-confirm-modal--success');
  });
  it('un timeout de checkout informa incertidumbre, no exito',async()=>{
   vi.mocked(supabase.functions.invoke).mockResolvedValueOnce({data:null,error:new Error('timeout'),response:undefined});

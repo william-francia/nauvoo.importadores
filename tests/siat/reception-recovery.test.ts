@@ -172,4 +172,18 @@ describe("recuperacion segura de recepcion SOAP", () => {
     expect(f.repository.store).not.toHaveBeenCalled();
     expectNoResend(f);
   });
+
+  it("902/924 tras timeout no se interpreta como rechazo de recepcion ni reenvia", async () => {
+    const f = fixture("SIN_RESPUESTA");
+    f.adapter.verificarFactura.mockResolvedValue({
+      ...official(902, false), codigoDescripcion: "RECHAZADA",
+      mensajes: [{ codigo: 924, descripcion: "LA FACTURA O NOTA, NO EXISTE EN LA BASE DE DATOS DEL SIN" }],
+    });
+    await f.engine.reconcile(job);
+    expect(f.invoice).toMatchObject({ estado_fiscal: "SIN_RESPUESTA", codigo_estado: 902, transaccion: false });
+    expect(f.repository.stopJob).toHaveBeenCalledWith(job.id, "CONCILIACION_FACTURA_NO_ENCONTRADA_REQUIERE_REVISION");
+    expect(f.repository.completeJob).not.toHaveBeenCalled();
+    expect(f.adapter.recepcionarFactura).not.toHaveBeenCalled();
+    expect(f.invoice).toMatchObject({ cuf: savedCuf, xml_documento: savedXml, numero_factura: 1 });
+  });
 });

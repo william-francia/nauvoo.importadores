@@ -319,12 +319,14 @@ export class SiatEngine {
     await this.repository.updateInvoice(invoiceId, { estado_fiscal: "CONCILIANDO" });
     const response = await this.adapter.verificarFactura(this.invoiceContext(config, invoice), String(invoice.cuf));
     const description = `${response.codigoDescripcion ?? ""} ${response.mensajes.map((item) => item.descripcion).join(" ")}`.toUpperCase();
+    const notFound = response.codigoEstado === 902 && response.mensajes.some((item) => item.codigo === 924 || item.codigo === 946);
     const state = response.codigoEstado === 908 && response.transaccion === true ? "VALIDADA"
       : response.codigoEstado === 904 ? "OBSERVADA"
+      : notFound ? "SIN_RESPUESTA"
       : response.transaccion === false && description.includes("RECHAZ") ? "RECHAZADA"
       : null;
     if (!state) throw new Error("La consulta al SIN no devolvió un estado fiscal concluyente; se reintentará solo la verificación.");
-    const values: Record<string, unknown> = { estado_fiscal: state, codigo_recepcion: response.codigoRecepcion ?? invoice.codigo_recepcion, codigo_estado: response.codigoEstado, codigo_descripcion: response.codigoDescripcion, mensajes_siat: response.mensajes, transaccion: response.transaccion, fecha_respuesta: new Date().toISOString(), ultimo_error_sanitizado: null };
+    const values: Record<string, unknown> = { estado_fiscal: state, codigo_recepcion: response.codigoRecepcion ?? invoice.codigo_recepcion, codigo_estado: response.codigoEstado, codigo_descripcion: response.codigoDescripcion, mensajes_siat: response.mensajes, transaccion: response.transaccion, fecha_respuesta: new Date().toISOString(), ultimo_error_sanitizado: notFound ? "El SIN no encontro el CUF tras una recepcion sin respuesta; revision administrativa requerida." : null };
     if (state === "VALIDADA" && !invoice.pdf_storage_path) {
       const [branch, cufd] = await Promise.all([
         this.repository.branch(stringValue(invoice.sucursal_id, "Sucursal")),
@@ -333,7 +335,9 @@ export class SiatEngine {
       Object.assign(values, await this.persistRepresentation(invoiceId, this.snapshot(invoice, config, branch, cufd, String(invoice.cuf))));
     }
     await this.repository.updateInvoice(invoiceId, values);
-    await this.repository.audit(invoiceId, "CONCILIACION", "CONCILIANDO", state, { codigoEstado: response.codigoEstado }); await this.repository.completeJob(String(job.id));
+    await this.repository.audit(invoiceId, "CONCILIACION", "CONCILIANDO", state, { codigoEstado: response.codigoEstado, codigosMensaje: response.mensajes.map((item) => item.codigo) });
+    if (notFound) await this.repository.stopJob(String(job.id), "CONCILIACION_FACTURA_NO_ENCONTRADA_REQUIERE_REVISION");
+    else await this.repository.completeJob(String(job.id));
   }
 
   async cancel(job: Record<string, unknown>) {

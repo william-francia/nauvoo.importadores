@@ -40,6 +40,7 @@ export default function NuevaVentaPage() {
   const [entregaSeleccion, setEntregaSeleccion] = useState<{ cliente: string; canal: CanalEntrega } | null>(null);
   const [destinoConfirmado, setDestinoConfirmado] = useState(false);
   const [resultadoFiscal, setResultadoFiscal] = useState("");
+  const [facturaValidada, setFacturaValidada] = useState(false);
   const canal = entregaSeleccion && entregaSeleccion.cliente === venta.cliente?.id
     ? entregaSeleccion.canal
     : canalInicial(venta.cliente);
@@ -164,6 +165,7 @@ export default function NuevaVentaPage() {
           ),
         }, { canal, destinatario, consentimiento: destinoConfirmado }, requestId.current);
       setResultadoFiscal(mensajeCheckout(respuesta));
+      setFacturaValidada(respuesta.estadoFiscal === "VALIDADA" && respuesta.codigoEstado === 908 && respuesta.transaccion === true && respuesta.recepcionPersistida);
       sessionStorage.removeItem("nuvoo-checkout-pendiente");
       requestId.current = crypto.randomUUID();
 
@@ -483,6 +485,7 @@ export default function NuevaVentaPage() {
       <ConfirmarVentaModal
         abierto={!confirmarStockCero && (Boolean(pagoPendiente) || ventaRealizada)}
         exitoso={ventaRealizada}
+        fiscalValidado={facturaValidada}
         resultado={resultadoFiscal}
         total={resumenVenta?.total ?? money(venta.totales.total)}
         cliente={resumenVenta?.cliente ?? venta.cliente?.nombre_razon_social ?? "Cliente general"}
@@ -508,7 +511,7 @@ export default function NuevaVentaPage() {
             </select>
           </label>
           {canal !== "NINGUNO" && <label><input type="checkbox" checked={destinoConfirmado} disabled={procesando} onChange={(e) => setDestinoConfirmado(e.target.checked)} />Confirmo el destino {destinatario} y el consentimiento del cliente para recibir su factura por {canal}.</label>}
-          <small>Sin proveedor configurado, descarga el PDF desde Gestión de ventas y compártelo manualmente. No se declarará enviado.</small>
+          <small>La factura se enviará automáticamente tras la validación 908 si el proveedor está configurado. Si falta configuración, la entrega quedará pendiente; puedes descargar el PDF desde Gestión de ventas.</small>
           {mensaje?.tipo === "error" && <p role="alert">{mensaje.texto}</p>}
         </div>
       </ConfirmarVentaModal>
