@@ -27,6 +27,19 @@ async function fixture() {
 }
 
 describe("reenvío fiscal con proveedor simulado y persistencia idempotente", () => {
+  it("permite correo Gmail administrativo confirmado con PDF individual", async () => {
+    const { deps, transport } = await fixture();
+    deps.apiKey = ""; deps.from = "";
+    deps.mailApp = { url: "https://script.google.com/macros/s/synthetic/exec", hmacKey: "synthetic-mailapp-secret-with-32-chars" };
+    transport.mockResolvedValue(new Response(JSON.stringify({ status: "SENT", receipt: request.idempotencia })));
+    expect(await resendInvoiceDocument(request, deps)).toMatchObject({ estado: "ENVIADA", reutilizado: false });
+    const envelope = JSON.parse(String(transport.mock.calls[0][1]?.body));
+    const sent = JSON.parse(envelope.body);
+    expect(sent.to).toBe(request.destinatario);
+    expect(sent.subject).toBe("Tu factura electrónica | NAUVOO IMPORTADORES");
+    expect(Buffer.from(sent.pdfBase64, "base64").subarray(0, 4).toString()).toBe("%PDF");
+    expect(envelope.signature).toMatch(/^[0-9a-f]{64}$/);
+  });
   it("adjunta PDF y los bytes originales del XML; aceptación no equivale a entrega", async () => {
     const { deps, xml, transport, rpc } = await fixture();
     expect(await resendInvoiceDocument(request, deps)).toEqual({ estado: "ENVIADA", entregaConfirmada: false, reutilizado: false });

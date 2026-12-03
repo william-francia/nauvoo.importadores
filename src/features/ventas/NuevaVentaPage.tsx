@@ -506,7 +506,6 @@ export default function NuevaVentaPage() {
           <label>Entrega de factura
             <select value={canal} disabled={procesando} onChange={(event) => { setEntregaSeleccion({ cliente: venta.cliente!.id, canal: event.target.value as CanalEntrega }); setDestinoConfirmado(false); }}>
               <option value="NINGUNO">Sin envío / descargar PDF</option>
-              {whatsappRecipient(venta.cliente?.telefono) && <option value="WHATSAPP">WhatsApp</option>}
               {venta.cliente?.correo && <option value="CORREO">Correo electrónico</option>}
             </select>
           </label>

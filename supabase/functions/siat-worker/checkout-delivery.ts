@@ -4,6 +4,7 @@ import { originalSignedXml } from "../_shared/siat/fiscal-document.ts";
 import { sendResendEmail } from "../_shared/siat/notification-email.ts";
 import { normalizeRecipient } from "../_shared/siat/notification-evidence.ts";
 import { sendWhatsAppDocument, whatsappConfigured } from "../_shared/siat/whatsapp-document.ts";
+import { appsScriptEmailConfigured, sendAppsScriptInvoice, INVOICE_EMAIL_SUBJECT, INVOICE_EMAIL_BODY } from "../_shared/siat/apps-script-email.ts";
 
 export async function deliverCheckout(repository: SiatRepository, invoiceId: string, mode: "template" | "document-window" = "template") {
   const db = repository.db;
@@ -15,13 +16,16 @@ export async function deliverCheckout(repository: SiatRepository, invoiceId: str
   if (invoice.ambiente !== "PRUEBAS" || invoice.estado_fiscal !== "VALIDADA" || invoice.codigo_estado !== 908 || invoice.transaccion !== true || !invoice.codigo_recepcion || !invoice.pdf_storage_path || !invoice.xml_storage_path || !invoice.xml_hash || invoice.xml_firmado !== true) return;
   const wa = { token: Deno.env.get("WHATSAPP_ACCESS_TOKEN") ?? "", phoneId: Deno.env.get("WHATSAPP_PHONE_NUMBER_ID") ?? "", version: Deno.env.get("WHATSAPP_GRAPH_VERSION") ?? "", template: Deno.env.get("WHATSAPP_INVOICE_TEMPLATE") ?? "", language: Deno.env.get("WHATSAPP_TEMPLATE_LANGUAGE") ?? "" };
   const apiKey = Deno.env.get("RESEND_API_KEY") ?? "", from = Deno.env.get("SIAT_EMAIL_FROM") ?? "";
-  if (delivery.canal === "WHATSAPP" ? mode === "template" ? !whatsappConfigured(wa) : !wa.token.trim() || !/^\d+$/.test(wa.phoneId) || !/^v\d+\.\d+$/.test(wa.version) : !apiKey || !from) {
+  const mailApp = { url: Deno.env.get("SIAT_MAILAPP_URL") ?? "", hmacKey: Deno.env.get("SIAT_MAILAPP_HMAC_KEY") ?? "" };
+  const whatsappAllowed = mode === "document-window" || Deno.env.get("SIAT_WHATSAPP_AUTO_HABILITADO") === "true";
+  if (delivery.canal === "WHATSAPP" ? !whatsappAllowed || (mode === "template" ? !whatsappConfigured(wa) : !wa.token.trim() || !/^\d+$/.test(wa.phoneId) || !/^v\d+\.\d+$/.test(wa.version))
+    : !(apiKey.trim() && from.trim()) && !appsScriptEmailConfigured(mailApp)) {
     await db.from("siat_checkout_ventas").update({ entrega_estado: "CONFIGURACION_PENDIENTE" }).eq("id", delivery.id).in("entrega_estado", ["PENDIENTE", "CONFIGURACION_PENDIENTE"]); return;
   }
   const pdf = await db.storage.from("siat-documentos").download(String(invoice.pdf_storage_path));
   const gzip = await db.storage.from("siat-documentos").download(String(invoice.xml_storage_path));
   if (pdf.error || gzip.error || !pdf.data || !gzip.data) throw Error("ENTREGA_DOCUMENTO_NO_DISPONIBLE");
-  const xml = await originalSignedXml(new Uint8Array(await gzip.data.arrayBuffer()), String(invoice.xml_hash));
+  await originalSignedXml(new Uint8Array(await gzip.data.arrayBuffer()), String(invoice.xml_hash));
   const bytes = new Uint8Array(await pdf.data.arrayBuffer());
   const recipient = normalizeRecipient(delivery.canal, delivery.destinatario);
   const claimed = await db.from("siat_checkout_ventas").update({ entrega_estado: "ENVIANDO", entrega_at: new Date().toISOString() }).eq("id", delivery.id).in("entrega_estado", ["PENDIENTE", "CONFIGURACION_PENDIENTE"]).select("id").maybeSingle();
@@ -31,7 +35,9 @@ export async function deliverCheckout(repository: SiatRepository, invoiceId: str
     const filename = `factura-${invoice.numero_factura}.pdf`;
     const provider = delivery.canal === "WHATSAPP"
       ? await sendWhatsAppDocument(wa, recipient, bytes, filename, true, fetch, mode)
-      : await sendResendEmail({ apiKey, from, to: recipient, attempt: delivery.id, idempotencyPrefix: "siat-documento", subject: `Factura ${invoice.numero_factura} · PILOTO`, text: "Adjuntamos su factura electrónica en ambiente PILOTO.", attachments: [{ filename, content: toBase64(bytes) }, { filename: `factura-${invoice.numero_factura}.xml`, content: toBase64(xml) }] });
+      : apiKey.trim() && from.trim()
+        ? await sendResendEmail({ apiKey, from, to: recipient, attempt: delivery.id, idempotencyPrefix: "siat-documento", subject: INVOICE_EMAIL_SUBJECT, text: INVOICE_EMAIL_BODY, attachments: [{ filename, content: toBase64(bytes) }] })
+        : await sendAppsScriptInvoice(mailApp, { deliveryId: String(delivery.id), to: recipient, pdf: bytes, filename });
     const saved = await db.from("siat_checkout_ventas").update({ entrega_estado: "ENVIADA", entrega_evidencia: await sha256Hex(new TextEncoder().encode(provider)), entrega_at: new Date().toISOString() }).eq("id", delivery.id).eq("entrega_estado", "ENVIANDO");
     if (saved.error) throw saved.error;
   } catch {

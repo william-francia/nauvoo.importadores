@@ -32,7 +32,7 @@ export async function deliverCancellation(repository: SiatRepository, invoiceId:
     version: Deno.env.get("WHATSAPP_GRAPH_VERSION") ?? "", template: cancellationTemplate,
     language: Deno.env.get("WHATSAPP_TEMPLATE_LANGUAGE") ?? "" };
   const apiKey = Deno.env.get("RESEND_API_KEY") ?? ""; const from = Deno.env.get("SIAT_EMAIL_FROM") ?? "";
-  if (delivery.canal === "WHATSAPP" ? !whatsappConfigured(wa) || !/^[a-z0-9_]+$/.test(cancellationTemplate) : !apiKey.trim() || !from.trim()) return "PENDIENTE";
+  if (delivery.canal === "WHATSAPP" ? Deno.env.get("SIAT_WHATSAPP_AUTO_HABILITADO") !== "true" || !whatsappConfigured(wa) || !/^[a-z0-9_]+$/.test(cancellationTemplate) : !apiKey.trim() || !from.trim()) return "PENDIENTE";
 
   const config = await repository.configuration();
   const catalog = await db.from("siat_catalogos").select("id").eq("codigo", "MOTIVOS_ANULACION").eq("version_normativa", "SIAT_VIGENTE").eq("estado", "VIGENTE").maybeSingle();

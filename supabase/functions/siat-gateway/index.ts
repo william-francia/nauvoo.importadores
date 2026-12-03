@@ -103,15 +103,17 @@ Deno.serve(async (request) => {
     if (action === "invoice-email-capabilities" || action === "invoice-email-send") {
       if (!isAdmin(String(user.profile.rol))) throw new Error("Documentos fiscales reservados a administración.");
       const apiKey = Deno.env.get("RESEND_API_KEY") ?? "", from = Deno.env.get("SIAT_EMAIL_FROM") ?? "", hmacKey = Deno.env.get("SIAT_NOTIFICACION_HMAC_KEY") ?? "";
+      const mailApp = { url: Deno.env.get("SIAT_MAILAPP_URL") ?? "", hmacKey: Deno.env.get("SIAT_MAILAPP_HMAC_KEY") ?? "" };
       if (action === "invoice-email-capabilities") {
-        const ready = Boolean(apiKey.trim() && from.trim() && hmacKey.length >= 32);
+        const { appsScriptEmailConfigured } = await import("../_shared/siat/apps-script-email.ts");
+        const ready = Boolean((apiKey.trim() && from.trim() || appsScriptEmailConfigured(mailApp)) && hmacKey.length >= 32);
         const ledger = await db.from("siat_documento_correos").select("id").limit(1);
         return json({ disponible: ready && !ledger.error, motivo: ledger.error ? "Falta publicar la migración de entrega de correo." : ready ? null : "Proveedor de correo o remitente no configurado." }, 200, origin);
       }
       // La generación de adjuntos se carga solo al enviar, sin penalizar otras operaciones del gateway.
       const { resendInvoiceDocument } = await import("../_shared/siat/invoice-email.ts");
       return json(await resendInvoiceDocument(body, {
-        role: String(user.profile.rol), actor: user.authId, apiKey, from, hmacKey,
+        role: String(user.profile.rol), actor: user.authId, apiKey, from, hmacKey, mailApp,
         invoice: (id) => repository.invoice(id), rpc: (name, args) => db.rpc(name, args),
         gzip: async (path) => { const result = await db.storage.from("siat-documentos").download(path); if (result.error || !result.data) throw new Error("XML fiscal privado no disponible."); return new Uint8Array(await result.data.arrayBuffer()); },
       }), 200, origin);

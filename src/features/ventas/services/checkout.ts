@@ -10,7 +10,7 @@ export function whatsappRecipient(phone: string | null | undefined): string | nu
   } catch { return null; }
 }
 export function canalInicial(cliente: { correo?: string | null; telefono?: string | null } | null): CanalEntrega {
-  return whatsappRecipient(cliente?.telefono) ? "WHATSAPP" : cliente?.correo?.trim() ? "CORREO" : "NINGUNO";
+  return cliente?.correo?.trim() ? "CORREO" : "NINGUNO";
 }
 export type CheckoutResult = { ventaId: string; facturaId: string; estadoFiscal: string; codigoEstado: number | null; transaccion: boolean | null; recepcionPersistida: boolean; motivoFiscal?: string | null; entrega: string };
 export function mensajeCheckout(result: CheckoutResult) {

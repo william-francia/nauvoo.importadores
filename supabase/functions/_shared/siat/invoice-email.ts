@@ -6,10 +6,11 @@ import { toBase64 } from "./encoding.ts";
 import { officialQrUrl } from "./qr.ts";
 import { evidenceDigest, maskRecipient, normalizeRecipient, recipientHmac } from "./notification-evidence.ts";
 import { sendResendEmail } from "./notification-email.ts";
+import { appsScriptEmailConfigured, sendAppsScriptInvoice, INVOICE_EMAIL_SUBJECT, INVOICE_EMAIL_BODY, type AppsScriptEmailConfig } from "./apps-script-email.ts";
 
 type Row = Record<string, unknown>;
 export type InvoiceEmailDependencies = {
-  role: string; actor: string; apiKey: string; from: string; hmacKey: string;
+  role: string; actor: string; apiKey: string; from: string; hmacKey: string; mailApp?: AppsScriptEmailConfig;
   invoice: (id: string) => Promise<Row>;
   gzip: (path: string) => Promise<Uint8Array>;
   rpc: (name: string, args: Row) => PromiseLike<{ data: unknown; error: unknown }>;
@@ -21,7 +22,7 @@ const record = (value: unknown): Row => value && typeof value === "object" && !A
 export async function resendInvoiceDocument(body: Row, deps: InvoiceEmailDependencies) {
   if (deps.role.toLowerCase() !== "administrador") throw new Error("Documentos fiscales reservados a administración.");
   if (body.confirmacion !== true || !uuid.test(String(body.facturaId ?? "")) || !uuid.test(String(body.idempotencia ?? ""))) throw new Error("CORREO_CONFIRMACION_O_IDENTIFICADOR_INVALIDO");
-  if (!deps.apiKey.trim() || !deps.from.trim() || deps.hmacKey.length < 32) throw new Error("CORREO_FACTURA_NO_CONFIGURADO");
+  if (!(deps.apiKey.trim() && deps.from.trim()) && !appsScriptEmailConfigured(deps.mailApp ?? { url: "", hmacKey: "" }) || deps.hmacKey.length < 32) throw new Error("CORREO_FACTURA_NO_CONFIGURADO");
   const to = normalizeRecipient("CORREO", String(body.destinatario ?? ""));
   const invoice = await deps.invoice(String(body.facturaId));
   assertFiscalDocumentAccess(deps.role, invoice);
@@ -49,11 +50,13 @@ export async function resendInvoiceDocument(body: Row, deps: InvoiceEmailDepende
     throw new Error("CORREO_RESULTADO_INCIERTO_REQUIERE_REVISION");
   }
   try {
-    const providerId = await sendResendEmail({ apiKey: deps.apiKey, from: deps.from, to, attempt: String(body.idempotencia),
-      idempotencyPrefix: "siat-documento", subject: `Factura ${snapshot.numeroFactura} · ${snapshot.razonSocial} · PILOTO`,
-      text: `${snapshot.razonSocial}: adjuntamos la representación gráfica y el XML firmado de la factura ${snapshot.numeroFactura}, ambiente PILOTO. Consulta fiscal: ${url}`,
-      attachments: [{ filename: `factura-${snapshot.numeroFactura}.pdf`, content: toBase64(pdf) }, { filename: `factura-${snapshot.numeroFactura}.xml`, content: toBase64(xml) }],
-    }, deps.transport);
+    const providerId = deps.apiKey.trim() && deps.from.trim()
+      ? await sendResendEmail({ apiKey: deps.apiKey, from: deps.from, to, attempt: String(body.idempotencia),
+        idempotencyPrefix: "siat-documento", subject: INVOICE_EMAIL_SUBJECT, text: INVOICE_EMAIL_BODY,
+        attachments: [{ filename: `factura-${snapshot.numeroFactura}.pdf`, content: toBase64(pdf) }, { filename: `factura-${snapshot.numeroFactura}.xml`, content: toBase64(xml) }],
+      }, deps.transport)
+      : await sendAppsScriptInvoice(deps.mailApp!, { deliveryId: String(body.idempotencia), to, pdf,
+        filename: `factura-${snapshot.numeroFactura}.pdf` }, deps.transport);
     const saved = await deps.rpc("siat_finalizar_correo_documento", { p_id: body.idempotencia, p_actor: deps.actor, p_estado: "ENVIADA", p_evidencia_hash: await evidenceDigest(providerId) });
     if (saved.error) throw new Error("CORREO_PERSISTENCIA_INCIERTA");
     return { estado: "ENVIADA", entregaConfirmada: false, reutilizado: false };

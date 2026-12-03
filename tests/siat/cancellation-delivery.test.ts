@@ -49,7 +49,7 @@ describe("aviso posterior al 905", () => {
     expect(rpc).not.toHaveBeenCalled(); expect(mocks.send).not.toHaveBeenCalled();
   });
   it("con proveedor reserva una vez, registra aceptación y no declara entrega", async () => {
-    Object.assign(mocks.env, { WHATSAPP_ACCESS_TOKEN: "synthetic", WHATSAPP_PHONE_NUMBER_ID: "123", WHATSAPP_GRAPH_VERSION: "v24.0",
+    Object.assign(mocks.env, { SIAT_WHATSAPP_AUTO_HABILITADO: "true", WHATSAPP_ACCESS_TOKEN: "synthetic", WHATSAPP_PHONE_NUMBER_ID: "123", WHATSAPP_GRAPH_VERSION: "v24.0",
       WHATSAPP_CANCELLATION_TEMPLATE: "aviso_anulacion", WHATSAPP_TEMPLATE_LANGUAGE: "es" });
     const { repository, rpc } = await fixture();
     expect(await deliverCancellation(repository as never, "invoice", actor)).toBe("ENVIADA");
@@ -63,7 +63,7 @@ describe("aviso posterior al 905", () => {
     expect(rpc).not.toHaveBeenCalled(); expect(mocks.send).not.toHaveBeenCalled();
   });
   it("ante error del proveedor conserva el resultado incierto sin segundo intento", async () => {
-    Object.assign(mocks.env, { WHATSAPP_ACCESS_TOKEN: "synthetic", WHATSAPP_PHONE_NUMBER_ID: "123", WHATSAPP_GRAPH_VERSION: "v24.0",
+    Object.assign(mocks.env, { SIAT_WHATSAPP_AUTO_HABILITADO: "true", WHATSAPP_ACCESS_TOKEN: "synthetic", WHATSAPP_PHONE_NUMBER_ID: "123", WHATSAPP_GRAPH_VERSION: "v24.0",
       WHATSAPP_CANCELLATION_TEMPLATE: "aviso_anulacion", WHATSAPP_TEMPLATE_LANGUAGE: "es" });
     mocks.send.mockRejectedValue(new Error("timeout"));
     const { repository, rpc } = await fixture();

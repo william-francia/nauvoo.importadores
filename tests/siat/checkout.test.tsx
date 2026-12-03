@@ -11,8 +11,8 @@ const config={token:'synthetic',phoneId:'12345678',version:'v23.0',template:'fac
 describe('Checkout y entrega sin operaciones reales',()=>{
  it('selecciona canal sin obligar contactos',()=>{
   expect(canalInicial(null)).toBe('NINGUNO');expect(canalInicial({correo:'x@example.invalid'})).toBe('CORREO');
-  expect(canalInicial({correo:'x@example.invalid',telefono:'+59170000000'})).toBe('WHATSAPP');
-  expect(canalInicial({telefono:'63257097'})).toBe('WHATSAPP');
+  expect(canalInicial({correo:'x@example.invalid',telefono:'+59170000000'})).toBe('CORREO');
+  expect(canalInicial({telefono:'63257097'})).toBe('NINGUNO');
   expect(whatsappRecipient('63257097')).toBe('+59163257097');
   expect(canalInicial({correo:'x@example.invalid',telefono:'22345678'})).toBe('CORREO');
  });
