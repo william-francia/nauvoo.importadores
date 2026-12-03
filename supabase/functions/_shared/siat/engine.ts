@@ -640,7 +640,11 @@ export class SiatEngine {
     const cuis = await this.repository.activeCuis(config);
     if (!cuis) throw new Error("Se requiere un CUIS vigente antes de solicitar CUFD.");
     const existing = await this.repository.activeCufd(config, stringValue(cuis.id, "CUIS"));
-    if (existing) { await this.repository.completeJob(String(job.id)); return; }
+    // El mantenimiento anticipa la renovación; un CUFD próximo a vencer no
+    // debe cerrar la tarea como completada sin obtener su reemplazo.
+    if (existing && Date.parse(String(existing.fecha_expiracion)) > Date.now() + 2 * 60 * 60 * 1000) {
+      await this.repository.completeJob(String(job.id)); return;
+    }
     const context = this.context(config, { codigoSucursal: numberValue(branch.codigo, "Sucursal"), codigoPuntoVenta: point ? numberValue(point.codigo, "Punto de venta") : null, cuis: stringValue(cuis.codigo, "CUIS") });
     const result = await this.adapter.solicitarCufd(context, objectValue(job.payload).sinReintentoAutomatico === true ? { retries: 0 } : undefined);
     if (!result.transaccion || !result.codigo || !result.codigoControl || !result.fechaVigencia) throw new Error(result.mensajes.map((item) => item.descripcion).join("; ") || "El SIN no entregó CUFD.");

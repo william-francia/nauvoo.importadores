@@ -91,7 +91,7 @@ Deno.serve(async (request) => {
       if (!cuis) return json({ estado: "CUIS_NO_VIGENTE" }, 200, origin);
       const active = await repository.activeCufd(config, String(cuis.id));
       if (active && new Date(String(active.fecha_expiracion)).getTime() > Date.now() + 2 * 60 * 60 * 1000) return json({ estado: "VIGENTE", vence: active.fecha_expiracion }, 200, origin);
-      const key = `renovar_cufd:${cuis.id}:${new Date().toISOString().slice(0, 10)}`;
+      const key = await repository.cufdRenewalKey(config, String(cuis.id));
       const { data: previous, error: previousError } = await db.from("siat_outbox").select("estado").eq("idempotency_key", key).maybeSingle();
       if (previousError) throw previousError;
       if (previous && !["PENDIENTE", "PROCESANDO"].includes(previous.estado)) return json({ estado: "REVISION_REQUERIDA" }, 200, origin);
@@ -461,7 +461,7 @@ Deno.serve(async (request) => {
       const cuis = await repository.activeCuis(config);
       if (!cuis) throw new Error("Se requiere un CUIS vigente antes de solicitar CUFD.");
       if (await repository.activeCufd(config, String(cuis.id))) return json({ estado: "VIGENTE", worker: { processed: 0, failures: [] } }, 200, origin);
-      await repository.enqueue(null, "RENOVAR_CUFD", `renovar_cufd:${String(cuis.id)}:${new Date().toISOString().slice(0, 10)}`, { actor: user.authId, origen: "ADMINISTRACION" });
+      await repository.enqueue(null, "RENOVAR_CUFD", await repository.cufdRenewalKey(config, String(cuis.id)), { actor: user.authId, origen: "ADMINISTRACION", sinReintentoAutomatico: true });
       const worker = await dispatchWorker();
       return json({ estado: worker.processed > 0 ? "PROCESADA" : "EN_COLA", worker }, 202, origin);
     }

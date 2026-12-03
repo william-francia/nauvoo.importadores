@@ -24,7 +24,7 @@ Deno.serve(async (request) => {
     if (cufdError) throw cufdError;
     if (renewCuis || !cufd || expiresWithin(cufd.fecha_expiracion, 2 * 60 * 60 * 1000)) {
       if (cuis) {
-        await repository.enqueue(null, "RENOVAR_CUFD", `renovar_cufd:${cuis.id}:${date}`, { proceso: "mantenimiento", sinReintentoAutomatico: true }); queued.push("RENOVAR_CUFD");
+        await repository.enqueue(null, "RENOVAR_CUFD", await repository.cufdRenewalKey(config, String(cuis.id)), { proceso: "mantenimiento", sinReintentoAutomatico: true }); queued.push("RENOVAR_CUFD");
       }
     }
     const workerSecret = Deno.env.get("SIAT_WORKER_SECRET") ?? ""; const baseUrl = Deno.env.get("SUPABASE_URL") ?? "";

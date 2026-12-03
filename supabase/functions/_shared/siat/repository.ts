@@ -348,6 +348,17 @@ export class SiatRepository {
     return data as Record<string, unknown> | null;
   }
 
+  // La clave identifica el CUFD que debe reemplazarse, no el día UTC. Una tarea
+  // completada antes del vencimiento nunca bloquea la siguiente renovación.
+  async cufdRenewalKey(config: Record<string, unknown>, cuisId: string) {
+    let query = this.db.from("siat_cufd").select("id")
+      .eq("sucursal_id", config.sucursal_predeterminada_id).eq("cuis_id", cuisId).eq("ambiente", config.ambiente);
+    query = config.punto_venta_predeterminado_id ? query.eq("punto_venta_id", config.punto_venta_predeterminado_id) : query.is("punto_venta_id", null);
+    const { data, error } = await query.order("fecha_inicio", { ascending: false }).limit(1).maybeSingle();
+    if (error) fail(error, "No se pudo identificar el CUFD anterior.");
+    return `renovar_cufd:${cuisId}:${data?.id ?? "inicial"}`;
+  }
+
   async saveCuis(config: Record<string, unknown>, result: { codigo: string; fechaVigencia: string }) {
     const { error } = await this.db.rpc("siat_guardar_cuis", { p_sucursal_id: config.sucursal_predeterminada_id, p_punto_venta_id: config.punto_venta_predeterminado_id, p_ambiente: config.ambiente, p_codigo: result.codigo, p_fecha_expiracion: result.fechaVigencia });
     if (error) fail(error, "No se pudo guardar el CUIS.");
