@@ -5,7 +5,7 @@ import { sendResendEmail } from "../_shared/siat/notification-email.ts";
 import { normalizeRecipient } from "../_shared/siat/notification-evidence.ts";
 import { sendWhatsAppDocument, whatsappConfigured } from "../_shared/siat/whatsapp-document.ts";
 
-export async function deliverCheckout(repository: SiatRepository, invoiceId: string) {
+export async function deliverCheckout(repository: SiatRepository, invoiceId: string, mode: "template" | "document-window" = "template") {
   const db = repository.db;
   const record = await db.from("siat_checkout_ventas").select("*").eq("factura_id", invoiceId).maybeSingle();
   if (record.error) throw record.error;
@@ -15,7 +15,7 @@ export async function deliverCheckout(repository: SiatRepository, invoiceId: str
   if (invoice.ambiente !== "PRUEBAS" || invoice.estado_fiscal !== "VALIDADA" || invoice.codigo_estado !== 908 || invoice.transaccion !== true || !invoice.codigo_recepcion || !invoice.pdf_storage_path || !invoice.xml_storage_path || !invoice.xml_hash || invoice.xml_firmado !== true) return;
   const wa = { token: Deno.env.get("WHATSAPP_ACCESS_TOKEN") ?? "", phoneId: Deno.env.get("WHATSAPP_PHONE_NUMBER_ID") ?? "", version: Deno.env.get("WHATSAPP_GRAPH_VERSION") ?? "", template: Deno.env.get("WHATSAPP_INVOICE_TEMPLATE") ?? "", language: Deno.env.get("WHATSAPP_TEMPLATE_LANGUAGE") ?? "" };
   const apiKey = Deno.env.get("RESEND_API_KEY") ?? "", from = Deno.env.get("SIAT_EMAIL_FROM") ?? "";
-  if (delivery.canal === "WHATSAPP" ? !whatsappConfigured(wa) : !apiKey || !from) {
+  if (delivery.canal === "WHATSAPP" ? mode === "template" ? !whatsappConfigured(wa) : !wa.token.trim() || !/^\d+$/.test(wa.phoneId) || !/^v\d+\.\d+$/.test(wa.version) : !apiKey || !from) {
     await db.from("siat_checkout_ventas").update({ entrega_estado: "CONFIGURACION_PENDIENTE" }).eq("id", delivery.id).in("entrega_estado", ["PENDIENTE", "CONFIGURACION_PENDIENTE"]); return;
   }
   const pdf = await db.storage.from("siat-documentos").download(String(invoice.pdf_storage_path));
@@ -30,7 +30,7 @@ export async function deliverCheckout(repository: SiatRepository, invoiceId: str
   try {
     const filename = `factura-${invoice.numero_factura}.pdf`;
     const provider = delivery.canal === "WHATSAPP"
-      ? await sendWhatsAppDocument(wa, recipient, bytes, filename, true)
+      ? await sendWhatsAppDocument(wa, recipient, bytes, filename, true, fetch, mode)
       : await sendResendEmail({ apiKey, from, to: recipient, attempt: delivery.id, idempotencyPrefix: "siat-documento", subject: `Factura ${invoice.numero_factura} · PILOTO`, text: "Adjuntamos su factura electrónica en ambiente PILOTO.", attachments: [{ filename, content: toBase64(bytes) }, { filename: `factura-${invoice.numero_factura}.xml`, content: toBase64(xml) }] });
     const saved = await db.from("siat_checkout_ventas").update({ entrega_estado: "ENVIADA", entrega_evidencia: await sha256Hex(new TextEncoder().encode(provider)), entrega_at: new Date().toISOString() }).eq("id", delivery.id).eq("entrega_estado", "ENVIANDO");
     if (saved.error) throw saved.error;

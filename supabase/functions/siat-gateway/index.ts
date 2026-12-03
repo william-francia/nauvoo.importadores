@@ -70,10 +70,16 @@ Deno.serve(async (request) => {
     }
     if (action === "checkout-delivery-once") {
       if (!isAdmin(String(user.profile.rol)) || body.confirmacion !== true || !/^[0-9a-f-]{36}$/i.test(String(body.facturaId ?? ""))) throw new Error("ENTREGA_CONFIRMACION_ADMINISTRATIVA_REQUERIDA");
+      const mode = body.modo === "document-window" ? "document-window" : "template";
       const invoice = await repository.invoice(String(body.facturaId));
       if (invoice.ambiente !== "PRUEBAS" || invoice.estado_fiscal !== "VALIDADA" || invoice.codigo_estado !== 908 || invoice.transaccion !== true || !invoice.codigo_recepcion || !await repository.checkoutInvoiceAllowed(String(invoice.id))) throw new Error("ENTREGA_FACTURA_NO_ELEGIBLE");
+      if (mode === "document-window") {
+        const checkout = await db.from("siat_checkout_ventas").select("canal,destinatario,consentimiento").eq("factura_id", invoice.id).single();
+        if (checkout.error || checkout.data?.canal !== "WHATSAPP" || checkout.data.consentimiento !== true || body.confirmacionVentana !== true
+          || normalizeRecipient("WHATSAPP", body.destinatario) !== normalizeRecipient("WHATSAPP", checkout.data.destinatario)) throw new Error("ENTREGA_VENTANA_Y_DESTINO_REQUIEREN_CONFIRMACION");
+      }
       const { deliverCheckout } = await import("../siat-worker/checkout-delivery.ts");
-      await deliverCheckout(repository, String(invoice.id));
+      await deliverCheckout(repository, String(invoice.id), mode);
       const delivery = await db.from("siat_checkout_ventas").select("entrega_estado").eq("factura_id", invoice.id).single();
       if (delivery.error) throw delivery.error;
       return json({ facturaId: invoice.id, entregaEstado: delivery.data.entrega_estado }, 200, origin);

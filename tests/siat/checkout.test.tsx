@@ -55,6 +55,13 @@ describe('Checkout y entrega sin operaciones reales',()=>{
   const body=JSON.parse(String(transport.mock.calls[1][1]?.body));expect(body.type).toBe('template');
   expect(body.template.components[0].parameters[0].document.id).toBe('123456789');
  });
+ it('WhatsApp usa documento directo solo en ventana confirmada por gateway',async()=>{
+  const transport=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response('{"id":"123456789"}')).mockResolvedValueOnce(new Response('{"messages":[{"id":"wamid.synthetic"}]}'));
+  expect(await sendWhatsAppDocument({...config,template:''},'+59170000000',new Uint8Array([1,2]),'factura.pdf',true,transport,'document-window')).toBe('wamid.synthetic');
+  const body=JSON.parse(String(transport.mock.calls[1][1]?.body));
+  expect(body).toMatchObject({type:'document',to:'59170000000',document:{id:'123456789',filename:'factura.pdf'}});
+  expect(body.template).toBeUndefined();
+ });
  it('WhatsApp bloquea sin consentimiento o proveedor',async()=>{
   const transport=vi.fn<typeof fetch>();
   await expect(sendWhatsAppDocument(config,'+59170000000',new Uint8Array(),'x.pdf',false,transport)).rejects.toThrow();
