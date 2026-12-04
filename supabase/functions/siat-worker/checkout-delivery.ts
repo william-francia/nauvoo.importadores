@@ -4,7 +4,7 @@ import { originalSignedXml } from "../_shared/siat/fiscal-document.ts";
 import { sendResendEmail } from "../_shared/siat/notification-email.ts";
 import { normalizeRecipient } from "../_shared/siat/notification-evidence.ts";
 import { sendWhatsAppDocument, whatsappConfigured } from "../_shared/siat/whatsapp-document.ts";
-import { appsScriptEmailConfigured, sendAppsScriptInvoice, INVOICE_EMAIL_SUBJECT, INVOICE_EMAIL_BODY } from "../_shared/siat/apps-script-email.ts";
+import { AppsScriptEmailError, appsScriptEmailConfigured, sendAppsScriptInvoice, INVOICE_EMAIL_SUBJECT, INVOICE_EMAIL_BODY } from "../_shared/siat/apps-script-email.ts";
 
 export async function deliverCheckout(repository: SiatRepository, invoiceId: string, mode: "template" | "document-window" = "template") {
   const db = repository.db;
@@ -28,7 +28,7 @@ export async function deliverCheckout(repository: SiatRepository, invoiceId: str
   await originalSignedXml(new Uint8Array(await gzip.data.arrayBuffer()), String(invoice.xml_hash));
   const bytes = new Uint8Array(await pdf.data.arrayBuffer());
   const recipient = normalizeRecipient(delivery.canal, delivery.destinatario);
-  const claimed = await db.from("siat_checkout_ventas").update({ entrega_estado: "ENVIANDO", entrega_at: new Date().toISOString() }).eq("id", delivery.id).in("entrega_estado", ["PENDIENTE", "CONFIGURACION_PENDIENTE"]).select("id").maybeSingle();
+  const claimed = await db.from("siat_checkout_ventas").update({ entrega_estado: "ENVIANDO", entrega_at: new Date().toISOString(), entrega_error_codigo: null }).eq("id", delivery.id).in("entrega_estado", ["PENDIENTE", "CONFIGURACION_PENDIENTE"]).select("id").maybeSingle();
   if (claimed.error) throw claimed.error;
   if (!claimed.data) return;
   try {
@@ -38,10 +38,24 @@ export async function deliverCheckout(repository: SiatRepository, invoiceId: str
       : apiKey.trim() && from.trim()
         ? await sendResendEmail({ apiKey, from, to: recipient, attempt: delivery.id, idempotencyPrefix: "siat-documento", subject: INVOICE_EMAIL_SUBJECT, text: INVOICE_EMAIL_BODY, attachments: [{ filename, content: toBase64(bytes) }] })
         : await sendAppsScriptInvoice(mailApp, { deliveryId: String(delivery.id), to: recipient, pdf: bytes, filename });
-    const saved = await db.from("siat_checkout_ventas").update({ entrega_estado: "ENVIADA", entrega_evidencia: await sha256Hex(new TextEncoder().encode(provider)), entrega_at: new Date().toISOString() }).eq("id", delivery.id).eq("entrega_estado", "ENVIANDO");
-    if (saved.error) throw saved.error;
-  } catch {
-    await db.from("siat_checkout_ventas").update({ entrega_estado: "INCIERTA" }).eq("id", delivery.id).eq("entrega_estado", "ENVIANDO");
+    const saved = await db.from("siat_checkout_ventas").update({ entrega_estado: "ENVIADA", entrega_evidencia: await sha256Hex(new TextEncoder().encode(provider)), entrega_at: new Date().toISOString() }).eq("id", delivery.id).eq("entrega_estado", "ENVIANDO").select("id").maybeSingle();
+    if (saved.error || !saved.data) throw saved.error ?? Error("ENTREGA_PERSISTENCIA_INCIERTA");
+    try {
+      await repository.audit(invoiceId, "ENTREGA_CHECKOUT_CONFIRMADA", "ENVIANDO", "ENVIADA", { entregaId: delivery.id, canal: delivery.canal });
+    } catch { console.error("checkout delivery audit failed", { deliveryId: delivery.id }); }
+  } catch (error) {
+    const providerError = error instanceof AppsScriptEmailError ? error : null;
+    const code = providerError?.code ?? "ENTREGA_RESULTADO_INCIERTO";
+    console.error("checkout delivery failed", { deliveryId: delivery.id, code, httpStatus: providerError?.httpStatus ?? null });
+    await db.from("siat_checkout_ventas").update({
+      entrega_estado: providerError?.definitiveNoSend ? "CONFIGURACION_PENDIENTE" : "INCIERTA",
+      entrega_error_codigo: code,
+    }).eq("id", delivery.id).eq("entrega_estado", "ENVIANDO");
+    try {
+      await repository.audit(invoiceId, "ENTREGA_CHECKOUT_FALLIDA", "ENVIANDO",
+        providerError?.definitiveNoSend ? "CONFIGURACION_PENDIENTE" : "INCIERTA",
+        { entregaId: delivery.id, canal: delivery.canal, codigo: code, httpStatus: providerError?.httpStatus ?? null }, "FALLIDO");
+    } catch { console.error("checkout delivery audit failed", { deliveryId: delivery.id }); }
     // Fallo de entrega no modifica factura, venta ni provoca otro envío automático.
   }
 }

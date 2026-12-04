@@ -9,6 +9,13 @@ Deno.serve(async (request) => {
     const db = serviceClient(); const repository = new SiatRepository(db); const config = await repository.configuration();
     const { data: authorized, error: authError } = await db.rpc("siat_validar_scheduler", { p_token: request.headers.get("x-scheduler-secret") ?? "" });
     if (authError || authorized !== true) return json({ error: "No autorizado." }, 401);
+    const body = await request.json().catch(() => ({})) as Record<string, unknown>;
+    if (body.action === "mailapp-probe") {
+      const { probeAppsScriptEmail } = await import("../_shared/siat/apps-script-email.ts");
+      const format = body.format === "raw-unicode" || body.format === "ascii-unicode" ? body.format : "ascii";
+      const result = await probeAppsScriptEmail({ url: Deno.env.get("SIAT_MAILAPP_URL") ?? "", hmacKey: Deno.env.get("SIAT_MAILAPP_HMAC_KEY") ?? "" }, fetch, format);
+      return json(result, result.connected ? 200 : 503);
+    }
     const { error: nonceCleanupError } = await db.from("siat_agent_nonces").delete().lt("expira_at", new Date().toISOString());
     if (nonceCleanupError && nonceCleanupError.code !== "42P01") throw nonceCleanupError;
     if (config.ambiente !== "PRUEBAS") return json({ queued: [], worker: "omitido" });
